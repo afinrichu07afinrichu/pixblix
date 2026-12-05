@@ -1,0 +1,12 @@
+{
+  "name": "Pixblix - Digital World Search",
+  "short_name": "Pixblix",
+  "description": "Explore the digital world with Pixblix.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#050811",
+  "theme_color": "#00F0FF",
+  "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }]
+}

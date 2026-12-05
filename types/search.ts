@@ -1,0 +1,22 @@
+export type SearchTab = 'web' | 'image' | 'news' | 'video'
+export type SearchResult = {
+  title: string
+  link: string
+  displayLink: string
+  snippet: string
+  image?: string
+  thumbnail?: string
+  duration?: string
+  source?: string
+  publishedAt?: string
+}
+export type SearchResponse = {
+  query: string
+  type: SearchTab
+  results: SearchResult[]
+  totalResults: string
+  searchTime: number
+  demo: boolean
+  answer: string
+  questions: { question: string; answer: string }[]
+}
