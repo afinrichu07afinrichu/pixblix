@@ -18,5 +18,6 @@ export type SearchResponse = {
   searchTime: number
   demo: boolean
   answer: string
+  answerSource?: string
   questions: { question: string; answer: string }[]
 }
