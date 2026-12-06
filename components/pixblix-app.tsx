@@ -10,7 +10,8 @@ import { HomeCommandCenter } from '@/components/widgets/home-command-center'
 import type { SearchResponse, SearchTab } from '@/types/search'
 import { LANGUAGE_OPTIONS, messages, type LanguageCode } from '@/lib/localization'
 import { AccountAccess } from '@/components/account-access'
-import { authClient } from '@/lib/auth-client'
+import { InAppBrowser, normalizeWebUrl } from '@/components/in-app-browser'
+import { NeuralIdModal, type NeuralProfile } from '@/components/neural-id'
 
 const trending = ['AI Processors', 'Space Exploration', 'Quantum Computing', 'Global Tech News']
 const fetcher = async (url: string): Promise<SearchResponse> => { const response = await fetch(url); if (!response.ok) throw new Error('Search is temporarily unavailable'); return response.json() }
@@ -35,33 +36,37 @@ export default function PixblixApp() {
   const [ghostMode, setGhostMode] = useState(false)
   const [focusMode, setFocusMode] = useState(false)
   const [demoVisible, setDemoVisible] = useState(true)
-  const [lightbox, setLightbox] = useState<{ image: string; title: string; link: string } | null>(null)
   const [installPrompt, setInstallPrompt] = useState<Event & { prompt?: () => Promise<void> } | null>(null)
+  const [profile, setProfile] = useState<NeuralProfile | null>(null)
+  const [profileModalOpen, setProfileModalOpen] = useState(false)
+  const [browserUrl, setBrowserUrl] = useState<string | null>(null)
   const inputRef = useRef<HTMLInputElement>(null)
   const activeTab: SearchTab = ['web', 'image', 'news', 'video'].includes(tabParam) ? tabParam : 'web'
   const copy = messages[language]
   const tabLabels: Record<SearchTab, string> = { web: copy.all, image: copy.images, news: copy.news, video: copy.videos }
   const { data, error, isLoading } = useSWR(resultMode ? `/api/search?q=${encodeURIComponent(queryParam)}&type=${activeTab}&start=${Number(params.get('start') || 1)}` : null, fetcher, { revalidateOnFocus: false, keepPreviousData: true })
-  const { data: authSession } = authClient.useSession()
-  const { data: savedPreferences } = useSWR<{ language: string; theme: string } | null>(
-    authSession?.user ? '/api/preferences' : null,
-    async (url: string) => {
-      const response = await fetch(url)
-      if (!response.ok) throw new Error('Preferences are unavailable')
-      return response.json()
-    },
-    { revalidateOnFocus: false },
-  )
-  const preferenceSyncUserRef = useRef<string | null>(null)
-
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') { event.preventDefault(); setCommandPaletteOpen((open) => !open) }
       if (event.key === '/' && !['INPUT', 'TEXTAREA'].includes((event.target as HTMLElement)?.tagName)) { event.preventDefault(); inputRef.current?.focus() }
-      if (event.key === 'Escape') { setHistoryOpen(false); setListening(false); setLightbox(null); setSuggestionsOpen(false); setCommandPaletteOpen(false) }
+      if (event.key === 'Escape') { setHistoryOpen(false); setListening(false); setBrowserUrl(null); setSuggestionsOpen(false); setCommandPaletteOpen(false) }
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
+  }, [])
+
+  useEffect(() => {
+    try {
+      const stored = JSON.parse(localStorage.getItem('pixblix-neural-id') || 'null') as Partial<NeuralProfile> | null
+      if (stored && typeof stored.name === 'string' && ['cyan', 'violet', 'gold', 'blue'].includes(stored.color || '')) {
+        setProfile({ name: stored.name.slice(0, 32), email: typeof stored.email === 'string' ? stored.email.slice(0, 254) : '', color: stored.color as NeuralProfile['color'], guest: stored.guest === true })
+      } else {
+        setProfileModalOpen(true)
+      }
+    } catch {
+      setProfileModalOpen(true)
+    }
+    if (new URL(window.location.href).searchParams.get('profile') === '1') setProfileModalOpen(true)
   }, [])
 
   useEffect(() => {
@@ -77,28 +82,6 @@ export default function PixblixApp() {
     return () => window.removeEventListener('beforeinstallprompt', onInstall)
   }, [queryParam])
 
-  useEffect(() => {
-    const userId = authSession?.user?.id
-    if (!userId || savedPreferences === undefined) {
-      if (!userId) preferenceSyncUserRef.current = null
-      return
-    }
-    if (preferenceSyncUserRef.current === userId) return
-    preferenceSyncUserRef.current = userId
-
-    if (!savedPreferences) {
-      persistPreferences(language, theme)
-      return
-    }
-
-    if (LANGUAGE_OPTIONS.some((option) => option.code === savedPreferences.language)) {
-      changeLanguage(savedPreferences.language as LanguageCode, false)
-    }
-    if (['dark', 'light', 'ocean', 'graphite'].includes(savedPreferences.theme)) {
-      applyTheme(savedPreferences.theme as 'dark' | 'light' | 'ocean' | 'graphite', false)
-    }
-  }, [authSession?.user?.id, savedPreferences, language, theme])
-
   const suggestions = useMemo(() => {
     const text = value.trim().toLowerCase()
     const local = history.filter((item) => !text || item.toLowerCase().includes(text))
@@ -112,31 +95,21 @@ export default function PixblixApp() {
     if (!ghostMode) saveQuery(term)
     window.location.assign(`/search?q=${encodeURIComponent(term)}&tab=${tab}`)
   }
-  function persistPreferences(nextLanguage: LanguageCode, nextTheme: 'dark' | 'light' | 'ocean' | 'graphite') {
-    if (!authSession?.user) return
-    void fetch('/api/preferences', {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ language: nextLanguage, theme: nextTheme }),
-    }).catch(() => undefined)
-  }
-  function applyTheme(next: 'dark' | 'light' | 'ocean' | 'graphite', persist = true) {
+  function applyTheme(next: 'dark' | 'light' | 'ocean' | 'graphite') {
     setTheme(next)
     document.documentElement.classList.remove('light', 'theme-ocean', 'theme-graphite')
     if (next !== 'dark') document.documentElement.classList.add(next === 'light' ? 'light' : `theme-${next}`)
     localStorage.setItem('pixblix-theme', next)
-    if (persist) persistPreferences(language, next)
   }
   function switchTheme() {
     const themes = ['dark', 'light', 'ocean', 'graphite'] as const
     applyTheme(themes[(themes.indexOf(theme) + 1) % themes.length])
   }
-  function changeLanguage(next: LanguageCode, persist = true) {
+  function changeLanguage(next: LanguageCode) {
     setLanguage(next)
     document.documentElement.lang = next
     document.documentElement.dir = 'ltr'
     document.cookie = `pixblix-language=${next}; Max-Age=31536000; Path=/; SameSite=Lax`
-    if (persist) persistPreferences(next, theme)
   }
   async function burnLocalData() {
     if (!window.confirm(`${copy.clearData}? ${copy.clearDataHelp}`)) return
@@ -161,14 +134,34 @@ export default function PixblixApp() {
   async function install() { if (installPrompt?.prompt) { await installPrompt.prompt(); setInstallPrompt(null) } else window.alert('To install Pixblix, open your browser menu and choose “Add to Home Screen” or “Install app”.') }
   function openTab(tab: SearchTab) { window.location.assign(`/search?q=${encodeURIComponent(queryParam)}&tab=${tab}`) }
   function runQuickSearch(tab: SearchTab, fallback: string) { setCommandPaletteOpen(false); search(value || fallback, tab) }
+  function openInApp(rawUrl: string) {
+    const safeUrl = normalizeWebUrl(rawUrl)
+    if (!safeUrl) return
+    setBrowserUrl(safeUrl)
+    setCommandPaletteOpen(false)
+    setSuggestionsOpen(false)
+  }
+  function saveProfile(next: NeuralProfile) {
+    const colors: NeuralProfile['color'][] = ['cyan', 'violet', 'gold', 'blue']
+    const safeProfile: NeuralProfile = {
+      name: next.name.trim().slice(0, 32) || 'Guest',
+      email: next.email.trim().slice(0, 254),
+      color: colors.includes(next.color) ? next.color : 'cyan',
+      guest: next.guest === true,
+    }
+    setProfile(safeProfile)
+    try { localStorage.setItem('pixblix-neural-id', JSON.stringify(safeProfile)) } catch { /* Profile remains available for this session. */ }
+    setProfileModalOpen(false)
+  }
+  function continueAsGuest() { saveProfile({ name: 'Guest', email: '', color: 'cyan', guest: true }) }
 
   return <main className="app-shell">
     <header className={`site-header ${resultMode ? 'results-header' : ''}`}>
       {resultMode ? <div className="results-head-inner">
         <PixblixLogo compact />
         <div className="search-wrap results-search"><SearchForm value={value} setValue={setValue} search={search} searchTab={activeTab} inputRef={inputRef} suggestions={suggestions} suggestionsOpen={suggestionsOpen} setSuggestionsOpen={setSuggestionsOpen} startVoice={startVoice} placeholder={copy.searchPlaceholder}/></div>
-        <div className="result-actions"><LanguagePicker language={language} label={copy.language} onChange={changeLanguage}/><button className="icon-button" aria-label="Open quick actions" onClick={() => setCommandPaletteOpen(true)}><Sparkles size={17}/></button><button className={`icon-button ${ghostMode ? 'privacy-on' : ''}`} aria-label="Toggle Ghost Privacy Shield" aria-pressed={ghostMode} onClick={() => setGhostMode(!ghostMode)}><ShieldCheck size={17}/></button><button className="icon-button" aria-label="Instant Burn local data" onClick={() => void burnLocalData()}><Flame size={17}/></button><button className="icon-button" aria-label="Search history" onClick={() => { setHistory(readHistory()); setHistoryOpen(true) }}><History size={17}/></button><button className="icon-button" aria-label={copy.settings} onClick={() => setSettingsOpen(true)}><Settings2 size={17}/></button><AccountAccess language={language}/><button className="icon-button" aria-label="Toggle color theme" onClick={switchTheme}>{theme === 'dark' ? <Sun size={17}/> : <Moon size={17}/>}</button></div>
-      </div> : <><div className="system-status"><span className="status-dot"/> PIXBLIX CORE v1.0 <span aria-hidden="true">•</span> ONLINE</div><nav className="nav-actions" aria-label="Quick links"><LanguagePicker language={language} label={copy.language} onChange={changeLanguage}/><button className="nav-link" onClick={() => search(value || 'AI art', 'image')}>{copy.images}</button><button className="nav-link" onClick={() => search(value || 'Global technology news', 'news')}>{copy.news}</button><button className="nav-link" onClick={() => search(value || 'Technology documentaries', 'video')}>{copy.videos}</button><button className="icon-button" aria-label={copy.quickActions} onClick={() => setCommandPaletteOpen(true)}><Sparkles size={17}/></button><button className={`icon-button ${ghostMode ? 'privacy-on' : ''}`} aria-label="Toggle Ghost Privacy Shield" aria-pressed={ghostMode} onClick={() => setGhostMode(!ghostMode)}><ShieldCheck size={17}/></button><button className="icon-button" aria-label="Instant Burn local data" onClick={() => void burnLocalData()}><Flame size={17}/></button><button className="icon-button" aria-label="Toggle focus mode" aria-pressed={focusMode} onClick={() => setFocusMode(!focusMode)}><Focus size={17}/></button><button className="icon-button" aria-label={copy.settings} onClick={() => setSettingsOpen(true)}><Settings2 size={17}/></button><button className="icon-button" aria-label="Search history" onClick={() => { setHistory(readHistory()); setHistoryOpen(true) }}><History size={17}/></button><AccountAccess language={language}/><button className="icon-button" aria-label="Toggle color theme" onClick={switchTheme}>{theme === 'dark' ? <Sun size={17}/> : <Moon size={17}/>}</button></nav></>}
+        <div className="result-actions"><LanguagePicker language={language} label={copy.language} onChange={changeLanguage}/><button className="icon-button" aria-label="Open quick actions" onClick={() => setCommandPaletteOpen(true)}><Sparkles size={17}/></button><button className={`icon-button ${ghostMode ? 'privacy-on' : ''}`} aria-label="Toggle Ghost Privacy Shield" aria-pressed={ghostMode} onClick={() => setGhostMode(!ghostMode)}><ShieldCheck size={17}/></button><button className="icon-button" aria-label="Instant Burn local data" onClick={() => void burnLocalData()}><Flame size={17}/></button><button className="icon-button" aria-label="Search history" onClick={() => { setHistory(readHistory()); setHistoryOpen(true) }}><History size={17}/></button><button className="icon-button" aria-label={copy.settings} onClick={() => setSettingsOpen(true)}><Settings2 size={17}/></button><AccountAccess profile={profile} onClick={() => setProfileModalOpen(true)}/><button className="icon-button" aria-label="Toggle color theme" onClick={switchTheme}>{theme === 'dark' ? <Sun size={17}/> : <Moon size={17}/>}</button></div>
+      </div> : <><div className="system-status"><span className="status-dot"/> PIXBLIX CORE v1.0 <span aria-hidden="true">•</span> ONLINE</div><nav className="nav-actions" aria-label="Quick links"><LanguagePicker language={language} label={copy.language} onChange={changeLanguage}/><button className="nav-link" onClick={() => search(value || 'AI art', 'image')}>{copy.images}</button><button className="nav-link" onClick={() => search(value || 'Global technology news', 'news')}>{copy.news}</button><button className="nav-link" onClick={() => search(value || 'Technology documentaries', 'video')}>{copy.videos}</button><button className="icon-button" aria-label={copy.quickActions} onClick={() => setCommandPaletteOpen(true)}><Sparkles size={17}/></button><button className={`icon-button ${ghostMode ? 'privacy-on' : ''}`} aria-label="Toggle Ghost Privacy Shield" aria-pressed={ghostMode} onClick={() => setGhostMode(!ghostMode)}><ShieldCheck size={17}/></button><button className="icon-button" aria-label="Instant Burn local data" onClick={() => void burnLocalData()}><Flame size={17}/></button><button className="icon-button" aria-label="Toggle focus mode" aria-pressed={focusMode} onClick={() => setFocusMode(!focusMode)}><Focus size={17}/></button><button className="icon-button" aria-label={copy.settings} onClick={() => setSettingsOpen(true)}><Settings2 size={17}/></button><button className="icon-button" aria-label="Search history" onClick={() => { setHistory(readHistory()); setHistoryOpen(true) }}><History size={17}/></button><AccountAccess profile={profile} onClick={() => setProfileModalOpen(true)}/><button className="icon-button" aria-label="Toggle color theme" onClick={switchTheme}>{theme === 'dark' ? <Sun size={17}/> : <Moon size={17}/>}</button></nav></>}
     </header>
 
     {!resultMode ? <><section className={`hero ${focusMode ? 'focus-mode' : ''}`} aria-labelledby="hero-title">
@@ -177,15 +170,15 @@ export default function PixblixApp() {
       <h1 className="hero-title" id="hero-title">{copy.heroLead} <span>{copy.heroAccent}</span></h1>
       <p className="hero-copy">{copy.heroCopy}</p>
       <div className="search-wrap"><SearchForm value={value} setValue={setValue} search={search} searchTab="web" inputRef={inputRef} suggestions={suggestions} suggestionsOpen={suggestionsOpen} setSuggestionsOpen={setSuggestionsOpen} startVoice={startVoice} placeholder={copy.searchPlaceholder}/></div>
-      <WebAddressForm />
+      <WebAddressForm onOpen={openInApp} onSearch={(query) => search(query)}/>
       <div className="button-row"><button className="action-button primary" onClick={() => search()}><Search size={16}/> {copy.searchButton}</button><button className="action-button" onClick={() => search(trending[Math.floor(Math.random() * trending.length)])}><Sparkles size={16}/> {copy.luckyButton}</button></div>
       {!focusMode && <div className="trending"><div className="trending-label">{copy.trending}</div>{trending.map((item) => <button className="trend-chip" key={item} onClick={() => search(item)}>{item}</button>)}</div>}
-    </section>{!focusMode && <><HomeCommandCenter onSearch={(query) => search(query)} /><QuickAnswerAssistant /></>}</> : <section className="results-body">
+    </section>{!focusMode && <><HomeCommandCenter onSearch={(query) => search(query)} onOpen={openInApp} /><QuickAnswerAssistant onOpen={openInApp}/></>}</> : <section className="results-body">
       <nav className="tab-row" aria-label="Search categories">{(['web','image','news','video'] as SearchTab[]).map((tab) => <button key={tab} className={`tab-link ${activeTab === tab ? 'active' : ''}`} aria-current={activeTab === tab ? 'page' : undefined} onClick={() => openTab(tab)}>{tabLabels[tab]}</button>)}</nav>
       <div className="results-meta"><span>{data?.totalResults || 'Searching the digital world'} results for <strong>“{queryParam}”</strong>{data?.demo && <span className="demo-pill" style={{marginLeft:10}}>DEMO MODE</span>}</span><span>{data ? `${Number(data.searchTime).toFixed(2)}s via Pixblix Neural Core` : 'Pixblix Neural Core'}</span></div>
       {isLoading && <div className="result-column" aria-label="Loading search results">{[0,1,2].map((i) => <div className="loading-card" key={i}><div className="skeleton" style={{width:'32%'}}/><div className="skeleton" style={{width:'66%',height:22}}/><div className="skeleton" style={{width:'90%'}}/><div className="skeleton" style={{width:'75%'}}/></div>)}</div>}
       {error && <div className="empty-note" role="alert">Search could not be completed right now. Please try again.</div>}
-      {data && !isLoading && <SearchResults data={data} tab={activeTab} query={queryParam} onImage={setLightbox} />}
+      {data && !isLoading && <SearchResults data={data} tab={activeTab} query={queryParam} onOpen={openInApp} />}
     </section>}
 
     <footer className="page-footer"><div className="footer-links"><span>© 2026 Pixblix</span><button className="text-button" onClick={() => window.alert(copy.heroCopy)}>{copy.about}</button><button className="text-button" onClick={() => window.alert(copy.historyHelp)}>{copy.privacyLink}</button><button className="text-button" onClick={() => setSettingsOpen(true)}>{copy.settings}</button><button className="text-button" onClick={install}><ArrowDownToLine size={13} style={{display:'inline',verticalAlign:'middle',marginRight:5}}/>{copy.install}</button></div>{demoVisible && data?.demo && <div className="demo-pill"><span className="status-dot" style={{background:'var(--gold)',boxShadow:'none'}}/> Demo search results <button aria-label="Dismiss demo notice" onClick={() => setDemoVisible(false)}><X size={12}/></button></div>}</footer>
@@ -194,7 +187,8 @@ export default function PixblixApp() {
     {settingsOpen && <Modal title={copy.settings} close={() => setSettingsOpen(false)}><div className="settings-panel"><p className="settings-description">{copy.settingsDescription}</p><section className="settings-section"><div><h3>{copy.language}</h3><p>{copy.languageHelp}</p></div><LanguagePicker language={language} label={copy.language} onChange={changeLanguage}/></section><section className="settings-section settings-theme-section"><div><h3>{copy.appearance}</h3><p>{copy.themeHelp}</p></div><div className="theme-options" role="group" aria-label={copy.appearance}>{(['dark','light','ocean','graphite'] as const).map((choice) => <button type="button" key={choice} className={`theme-choice ${theme === choice ? 'active' : ''}`} aria-pressed={theme === choice} onClick={() => applyTheme(choice)}>{copy[choice]}</button>)}</div></section><section className="settings-section"><div><h3>{copy.focus}</h3><p>{copy.focusHelp}</p></div><button type="button" className="settings-toggle" aria-pressed={focusMode} onClick={() => setFocusMode(!focusMode)}>{focusMode ? 'On' : 'Off'}</button></section><section className="settings-section"><div><h3>{copy.privacy}</h3><p>{copy.privacyHelp}</p></div><button type="button" className="settings-toggle" aria-pressed={ghostMode} onClick={() => setGhostMode(!ghostMode)}>{ghostMode ? 'On' : 'Off'}</button></section><section className="settings-section"><div><h3>{copy.history}</h3><p>{copy.historyHelp}</p></div><div className="settings-actions"><button type="button" className="action-button" onClick={() => { setHistory(readHistory()); setHistoryOpen(true); setSettingsOpen(false) }}>{copy.openHistory}</button><button type="button" className="text-button" onClick={() => { localStorage.removeItem('pixblix-history'); setHistory([]) }}>{copy.clearHistory}</button></div></section><section className="settings-section settings-danger"><div><h3>{copy.clearData}</h3><p>{copy.clearDataHelp}</p></div><button type="button" className="action-button" onClick={() => void burnLocalData()}>{copy.clearData}</button></section></div></Modal>}
     {historyOpen && <Modal title={copy.history} close={() => setHistoryOpen(false)}><p className="hero-copy" style={{fontSize:12,marginBottom:12}}>{copy.historyHelp}</p>{history.length ? history.map((item) => <div className="history-row" key={item}><button onClick={() => search(item)}>{item}</button><Clock3 size={14} color="var(--muted-foreground)"/></div>) : <div className="empty-note">Your searches will appear here.</div>}<button className="text-button" style={{marginTop:16}} onClick={() => { localStorage.removeItem('pixblix-history'); setHistory([]) }}>{copy.clearHistory}</button></Modal>}
     {listening && <Modal title="Listening for your search" close={() => setListening(false)}><div className="listening"><div className="soundwave" aria-label="Microphone listening">{Array.from({length:9},(_,i)=><i key={i}/>)}</div><p style={{margin:0,color:'var(--muted-foreground)'}}>Speak now. Pixblix is listening.</p><button className="action-button" onClick={() => setListening(false)}>Cancel</button></div></Modal>}
-    {lightbox && <Modal title={lightbox.title} close={() => setLightbox(null)}><img className="lightbox-image" src={lightbox.image} alt={lightbox.title}/><div className="lightbox-actions"><a className="action-button primary" href={lightbox.image} download target="_blank" rel="noreferrer"><ArrowDownToLine size={15}/> Download</a><a className="action-button" href={lightbox.link} target="_blank" rel="noopener noreferrer">Visit site <ArrowRight size={15}/></a></div></Modal>}
+    {profileModalOpen && <NeuralIdModal initialProfile={profile} onSave={saveProfile} onGuest={continueAsGuest} onClose={profile ? () => setProfileModalOpen(false) : undefined}/>}
+    {browserUrl && <InAppBrowser url={browserUrl} onClose={() => setBrowserUrl(null)}/>}
   </main>
 }
 
@@ -221,8 +215,9 @@ function SearchForm({ value, setValue, search, searchTab, inputRef, suggestions,
     {suggestionsOpen && suggestions.length > 0 && <div className="search-suggestions"><div className="suggestion-label">{value ? 'Suggestions' : 'Recent & trending'}</div>{suggestions.map((item)=><button type="button" className="suggestion" key={item} onMouseDown={(event)=>event.preventDefault()} onClick={()=>search(item,searchTab)}><History size={15}/>{item}<ArrowRight size={14} style={{marginLeft:'auto'}}/></button>)}</div>}
   </form>
 }
-function WebAddressForm() {
+function WebAddressForm({ onOpen, onSearch }: { onOpen: (url: string) => void; onSearch: (query: string) => void }) {
   const [address, setAddress] = useState('')
+  const [addressError, setAddressError] = useState('')
 
   function openAddress(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -230,31 +225,30 @@ function WebAddressForm() {
     if (!input) return
 
     const isUrl = /^(https?:\/\/|www\.)/i.test(input) || (!/\s/.test(input) && input.includes('.'))
-    let destination: string
-    try {
-      if (isUrl) {
-        const parsed = new URL(/^https?:\/\//i.test(input) ? input : `https://${input}`)
-        if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return
-        destination = parsed.toString()
-      } else {
-        destination = `https://www.google.com/search?${new URLSearchParams({ q: input })}`
-      }
-    } catch {
+    if (!isUrl) {
+      onSearch(input)
       return
     }
 
-    window.open(destination, '_blank', 'noopener,noreferrer')
+    const destination = normalizeWebUrl(input)
+    if (!destination) {
+      setAddressError('Enter a valid HTTP or HTTPS website address.')
+      return
+    }
+    setAddressError('')
+    onOpen(destination)
   }
 
-  return <form className="web-address-form" role="search" aria-label="Open a website or search Google" onSubmit={openAddress}>
+  return <form className="web-address-form" role="search" aria-label="Open a website or search Pixblix" onSubmit={openAddress}>
     <Globe2 size={17} aria-hidden="true" />
-    <label className="sr-only" htmlFor="web-address">Website address or Google search</label>
-    <input id="web-address" value={address} onChange={(event) => setAddress(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter' && (event.nativeEvent.isComposing || event.keyCode === 229)) event.preventDefault() }} placeholder="Enter a URL or search Google" autoComplete="url" />
+    <label className="sr-only" htmlFor="web-address">Website address or search Pixblix</label>
+    <input id="web-address" value={address} onChange={(event) => { setAddress(event.target.value); setAddressError('') }} onKeyDown={(event) => { if (event.key === 'Enter' && (event.nativeEvent.isComposing || event.keyCode === 229)) event.preventDefault() }} placeholder="Enter a URL or search Pixblix" autoComplete="url" />
     <button type="submit" aria-label="Open address"><ArrowRight size={16} /> <span>Go</span></button>
+    {addressError && <p className="web-address-error" role="alert">{addressError}</p>}
   </form>
 }
 
-function QuickAnswerAssistant() {
+function QuickAnswerAssistant({ onOpen }: { onOpen: (url: string) => void }) {
   const [question, setQuestion] = useState('')
   const { trigger, data, error, isMutating } = useSWRMutation<SearchResponse, Error, string, string>(
     '/api/search',
@@ -280,13 +274,13 @@ function QuickAnswerAssistant() {
       <button type="submit" disabled={!question.trim() || isMutating}>{isMutating ? 'Searching…' : 'Ask'} <ArrowRight size={15}/></button>
     </form>
     {error && <p className="quick-ai-error" role="alert">{error.message}</p>}
-    {data && <div className="quick-ai-answer" aria-live="polite"><div className="quick-ai-answer-label">Answer from public sources</div><p>{data.answer}</p>{data.answerSource && <a href={data.answerSource} target="_blank" rel="noopener noreferrer">Read the reference <ArrowRight size={13}/></a>}{data.results.length > 1 && <div className="quick-ai-sources">{data.results.slice(0, 3).map((result) => <a key={result.link} href={result.link} target="_blank" rel="noopener noreferrer">{result.title}</a>)}</div>}</div>}
+    {data && <div className="quick-ai-answer" aria-live="polite"><div className="quick-ai-answer-label">Answer from public sources</div><p>{data.answer}</p>{data.answerSource && <a href={data.answerSource} onClick={(event) => { event.preventDefault(); onOpen(data.answerSource!) }}>Read the reference <ArrowRight size={13}/></a>}{data.results.length > 1 && <div className="quick-ai-sources">{data.results.slice(0, 3).map((result) => <a key={result.link} href={result.link} onClick={(event) => { event.preventDefault(); onOpen(result.link) }}>{result.title}</a>)}</div>}</div>}
   </section>
 }
 
-function SearchResults({data,tab,query,onImage}:{data:SearchResponse;tab:SearchTab;query:string;onImage:(image:{image:string;title:string;link:string})=>void}) {
-  if(tab==='image') return <div className="image-grid">{data.results.map((item)=><button className="image-card" key={item.link} onClick={()=>onImage({image:item.image||item.thumbnail||'',title:item.title,link:item.link})}><img src={item.thumbnail||item.image} alt={item.title} loading="lazy"/><div className="image-caption"><span>{item.title}</span><span>HD</span></div></button>)}</div>
-  if(tab==='news'||tab==='video') return <div className="feed-list">{data.results.map((item)=><a className="feed-card" href={item.link} target="_blank" rel="noopener noreferrer" key={item.link}><div className={tab==='video'?'video-thumb':''}><img src={item.thumbnail||item.image} alt="" loading="lazy"/>{tab==='video'&&<span className="duration"><Play size={10} style={{display:'inline',verticalAlign:'middle'}}/> {item.duration}</span>}</div><div><div className="feed-source">{item.source} <span style={{color:'var(--muted-foreground)'}}>· {item.publishedAt}</span></div><h3>{item.title}</h3><p>{item.snippet}</p></div></a>)}</div>
-  return <div className="result-layout"><div className="result-column"><article className="ai-card"><h2 className="ai-title"><BrainCircuit size={17}/> Pixblix Knowledge Brief</h2><p className="ai-answer">{data.answer}</p><div className="ai-card-foot"><Sparkles size={13}/> Keyless public-source summary{data.answerSource && <><span>·</span><a href={data.answerSource} target="_blank" rel="noopener noreferrer">Read the source</a></>}</div></article>{data.results.map((item)=><article className="result-item" key={item.link}><div className="result-domain"><span className="favicon"><Globe2 size={13}/></span><span>{item.displayLink}</span><span aria-hidden="true">›</span><span>{query}</span></div><a className="result-title" href={item.link} target="_blank" rel="noopener noreferrer">{item.title}</a><p className="result-snippet">{item.snippet}</p></article>)}<h2 className="section-heading">People also ask</h2><div className="question-card">{data.questions.map(({question,answer})=><details key={question}><summary>{question}</summary><p className="question-answer">{answer}</p></details>)}</div><nav className="pagination" aria-label="Pagination"><button className="page-number" disabled><ArrowLeft size={14}/> Prev</button>{[1,2,3,4,5].map((n)=><a key={n} className={`page-number ${n===1?'active':''}`} href={`/search?q=${encodeURIComponent(query)}&tab=web&start=${(n-1)*10+1}`}>{n}</a>)}<a className="page-number" href={`/search?q=${encodeURIComponent(query)}&tab=web&start=11`}>Next <ArrowRight size={14}/></a></nav></div><aside className="knowledge-card"><div className="knowledge-visual" style={{backgroundImage:`url('${data.results[0]?.image}')`}}><h2 className="knowledge-name">{query}</h2></div><div className="knowledge-content"><p className="knowledge-subtitle">Digital world topic · Pixblix overview</p><p className="result-snippet" style={{marginBottom:12}}>{data.answer}</p><div className="fact-row"><span>Explore</span><strong>Ideas & research</strong></div><div className="fact-row"><span>Coverage</span><strong>Global</strong></div><div className="fact-row"><span>Updated</span><strong>Today</strong></div></div></aside></div>
+function SearchResults({data,tab,query,onOpen}:{data:SearchResponse;tab:SearchTab;query:string;onOpen:(url:string)=>void}) {
+  if(tab==='image') return <div className="image-grid">{data.results.map((item)=><button className="image-card" key={item.link} aria-label={`Open ${item.title} in Pixblix Web`} onClick={()=>onOpen(item.link)}><img src={item.thumbnail||item.image} alt={item.title} loading="lazy"/><div className="image-caption"><span>{item.title}</span><span>HD</span></div></button>)}</div>
+  if(tab==='news'||tab==='video') return <div className="feed-list">{data.results.map((item)=><a className="feed-card" href={item.link} key={item.link} onClick={(event)=>{event.preventDefault();onOpen(item.link)}}><div className={tab==='video'?'video-thumb':''}><img src={item.thumbnail||item.image} alt="" loading="lazy"/>{tab==='video'&&<span className="duration"><Play size={10} style={{display:'inline',verticalAlign:'middle'}}/> {item.duration}</span>}</div><div><div className="feed-source">{item.source} <span style={{color:'var(--muted-foreground)'}}>· {item.publishedAt}</span></div><h3>{item.title}</h3><p>{item.snippet}</p></div></a>)}</div>
+  return <div className="result-layout"><div className="result-column"><article className="ai-card"><h2 className="ai-title"><BrainCircuit size={17}/> Pixblix Knowledge Brief</h2><p className="ai-answer">{data.answer}</p><div className="ai-card-foot"><Sparkles size={13}/> Keyless public-source summary{data.answerSource && <><span>·</span><a href={data.answerSource} onClick={(event)=>{event.preventDefault();onOpen(data.answerSource!)}}>Read the source</a></>}</div></article>{data.results.map((item)=><article className="result-item" key={item.link}><div className="result-domain"><span className="favicon"><Globe2 size={13}/></span><span>{item.displayLink}</span><span aria-hidden="true">›</span><span>{query}</span></div><a className="result-title" href={item.link} onClick={(event)=>{event.preventDefault();onOpen(item.link)}}>{item.title}</a><p className="result-snippet">{item.snippet}</p></article>)}<h2 className="section-heading">People also ask</h2><div className="question-card">{data.questions.map(({question,answer})=><details key={question}><summary>{question}</summary><p className="question-answer">{answer}</p></details>)}</div><nav className="pagination" aria-label="Pagination"><button className="page-number" disabled><ArrowLeft size={14}/> Prev</button>{[1,2,3,4,5].map((n)=><a key={n} className={`page-number ${n===1?'active':''}`} href={`/search?q=${encodeURIComponent(query)}&tab=web&start=${(n-1)*10+1}`}>{n}</a>)}<a className="page-number" href={`/search?q=${encodeURIComponent(query)}&tab=web&start=11`}>Next <ArrowRight size={14}/></a></nav></div><aside className="knowledge-card"><div className="knowledge-visual" style={{backgroundImage:`url('${data.results[0]?.image}')`}}><h2 className="knowledge-name">{query}</h2></div><div className="knowledge-content"><p className="knowledge-subtitle">Digital world topic · Pixblix overview</p><p className="result-snippet" style={{marginBottom:12}}>{data.answer}</p><div className="fact-row"><span>Explore</span><strong>Ideas & research</strong></div><div className="fact-row"><span>Coverage</span><strong>Global</strong></div><div className="fact-row"><span>Updated</span><strong>Today</strong></div></div></aside></div>
 }
 function Modal({title,close,children}:{title:string;close:()=>void;children:React.ReactNode}) { return <div className="modal-backdrop" role="presentation" onMouseDown={(event)=>{if(event.target===event.currentTarget)close()}}><section className="modal" role="dialog" aria-modal="true" aria-label={title}><div className="modal-head"><h2>{title}</h2><button className="icon-button" aria-label="Close" onClick={close}><X size={16}/></button></div>{children}</section></div> }
