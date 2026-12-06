@@ -8,9 +8,12 @@ type WeatherPayload = { current?: { temperature_2m?: number; relative_humidity_2
 type Story = { id: number; title: string; url?: string; by: string; score: number }
 const fetchJson = async <T,>(url: string): Promise<T> => { const response = await fetch(url); if (!response.ok) throw new Error('Could not load live data'); return response.json() }
 const tiles = [
-  { name: 'YouTube', url: 'https://youtube.com', mark: 'YT' }, { name: 'Gmail', url: 'https://mail.google.com', mark: 'GM' },
-  { name: 'Maps', url: 'https://maps.google.com', mark: 'MP' }, { name: 'News', url: 'https://news.google.com', mark: 'NW' },
-  { name: 'Translate', url: 'https://translate.google.com', mark: 'TR' }, { name: 'GitHub', url: 'https://github.com', mark: 'GH' },
+  { name: 'Google', url: 'https://www.google.com', mark: 'G' }, { name: 'YouTube', url: 'https://www.youtube.com', mark: 'YT' },
+  { name: 'Gmail', url: 'https://mail.google.com', mark: 'GM' }, { name: 'Drive', url: 'https://drive.google.com', mark: 'DR' },
+  { name: 'Calendar', url: 'https://calendar.google.com', mark: 'CA' }, { name: 'Maps', url: 'https://maps.google.com', mark: 'MP' },
+  { name: 'News', url: 'https://news.google.com', mark: 'NW' }, { name: 'Translate', url: 'https://translate.google.com', mark: 'TR' },
+  { name: 'Photos', url: 'https://photos.google.com', mark: 'PH' }, { name: 'Meet', url: 'https://meet.google.com', mark: 'ME' },
+  { name: 'GitHub', url: 'https://github.com', mark: 'GH' }, { name: 'ChatGPT', url: 'https://chatgpt.com', mark: 'AI' },
 ]
 const weatherLabel: Record<number, string> = { 0: 'Clear sky', 1: 'Mostly clear', 2: 'Partly cloudy', 3: 'Overcast', 45: 'Fog', 48: 'Rime fog', 51: 'Light drizzle', 61: 'Light rain', 63: 'Rain', 65: 'Heavy rain', 71: 'Snow', 80: 'Rain showers', 95: 'Thunderstorm' }
 
