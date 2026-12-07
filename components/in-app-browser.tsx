@@ -64,23 +64,23 @@ export function InAppBrowser({ url, onClose }: { url: string; onClose: () => voi
               <input id="pixblix-browser-address" value={address} onChange={(event) => { setAddress(event.target.value); setAddressError('') }} autoComplete="url" spellCheck={false}/>
               <button type="submit">Go</button>
             </form>
-            <button className="browser-external" type="button" onClick={openExternal}><ExternalLink size={15}/><span>Open externally</span></button>
-          </div>
-          {addressError && <p className="browser-address-error" role="alert">{addressError}</p>}
-        </header>
-        <div className="browser-frame-wrap">
-          {loading && <div className="browser-loading" role="status"><LoaderCircle size={18}/> Loading website…</div>}
-          <iframe
-            key={`${frameUrl}:${reloadVersion}`}
-            ref={iframeRef}
-            title={`Website view: ${frameUrl}`}
-            src={frameUrl}
-            sandbox="allow-scripts allow-forms allow-popups"
-            referrerPolicy="no-referrer"
-            onLoad={() => setLoading(false)}
-          />
-          <div className="browser-security-note"><ShieldAlert size={13}/> Some sites block embedded viewing. Use “Open externally” if a page does not load.</div>
+          <button className="browser-external" type="button" aria-label="Open current website in a new tab" onClick={openExternal}><ExternalLink size={15}/><span>Open externally</span></button>
         </div>
+        {addressError && <p className="browser-address-error" role="alert">{addressError}</p>}
+      </header>
+      <div className="browser-frame-wrap">
+        {loading && <div className="browser-loading" role="status"><LoaderCircle size={18}/> Loading website…</div>}
+        <iframe
+          key={`${frameUrl}:${reloadVersion}`}
+          ref={iframeRef}
+          title={`Website view: ${frameUrl}`}
+          src={frameUrl}
+          sandbox="allow-scripts allow-forms allow-popups"
+          referrerPolicy="no-referrer"
+          onLoad={() => setLoading(false)}
+        />
+        <div className="browser-security-note"><ShieldAlert size={14}/><span>Some sites block embedded viewing. Open the page in a new tab if it does not load.</span><button className="browser-open-external" type="button" onClick={openExternal}>Open in new tab</button></div>
+      </div>
       </section>
     </div>
   )

@@ -61,10 +61,10 @@ export default function PixblixApp() {
       if (stored && typeof stored.name === 'string' && ['cyan', 'violet', 'gold', 'blue'].includes(stored.color || '')) {
         setProfile({ name: stored.name.slice(0, 32), email: typeof stored.email === 'string' ? stored.email.slice(0, 254) : '', color: stored.color as NeuralProfile['color'], guest: stored.guest === true })
       } else {
-        setProfileModalOpen(true)
+        setProfile(null)
       }
     } catch {
-      setProfileModalOpen(true)
+      setProfile(null)
     }
     if (new URL(window.location.href).searchParams.get('profile') === '1') setProfileModalOpen(true)
   }, [])
