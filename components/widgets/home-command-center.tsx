@@ -3,12 +3,12 @@
 import { useEffect, useMemo, useState } from 'react'
 import useSWR from 'swr'
 import { ArrowUpRight, Check, CloudSun, ExternalLink, Plus, Trash2 } from 'lucide-react'
-import { normalizeWebUrl } from '@/components/in-app-browser'
+import { normalizeWebUrl, openExternalWebUrl } from '@/components/in-app-browser'
 
 type WeatherPayload = { current?: { temperature_2m?: number; relative_humidity_2m?: number; wind_speed_10m?: number; weather_code?: number } }
 type Story = { id: number; title: string; url?: string; by: string; score: number }
 const fetchJson = async <T,>(url: string): Promise<T> => { const response = await fetch(url); if (!response.ok) throw new Error('Could not load live data'); return response.json() }
-const tiles = [
+export const quickLaunchApps = [
   { name: 'Google', url: 'https://www.google.com', mark: 'G' }, { name: 'YouTube', url: 'https://www.youtube.com', mark: 'YT' },
   { name: 'Gmail', url: 'https://mail.google.com', mark: 'GM' }, { name: 'Drive', url: 'https://drive.google.com', mark: 'DR' },
   { name: 'Calendar', url: 'https://calendar.google.com', mark: 'CA' }, { name: 'Maps', url: 'https://maps.google.com', mark: 'MP' },
@@ -49,7 +49,7 @@ export function HomeCommandCenter({ onSearch, onOpen }: { onSearch: (query: stri
   return <section className="command-center" aria-label="Personal digital command center">
     <div className="dock-panel">
       <div className="widget-heading"><div><span className="eyebrow">YOUR DIGITAL DESK</span><h2>Quick launch</h2></div><span className="live-indicator"><i/> LOCAL WORKSPACE</span></div>
-      <div className="app-dock">{[...tiles, ...customTiles].map((tile, index) => { const href = normalizeWebUrl(tile.url); if (!href) return null; return <a key={`${tile.name}-${index}`} href={href} target="_blank" rel="noopener noreferrer" className="dock-tile" aria-label={`Open ${tile.name} in a new tab`}><span className="dock-mark">{tile.mark}</span><span>{tile.name}</span><ExternalLink size={12}/></a> })}<button className="dock-tile add-tile" onClick={() => { setTileFormOpen(!tileFormOpen); setTileError('') }} aria-expanded={tileFormOpen}><span className="dock-mark"><Plus size={15}/></span><span>Add tile</span></button></div>
+      <div className="app-dock">{[...quickLaunchApps, ...customTiles].map((tile, index) => { const href = normalizeWebUrl(tile.url); if (!href) return null; return <a key={`${tile.name}-${index}`} href={href} target="_blank" rel="noopener noreferrer" className="dock-tile" aria-label={`Open ${tile.name} in a new tab`} onClick={(event) => { if (window.top && window.top !== window) { event.preventDefault(); openExternalWebUrl(href) } }}><span className="dock-mark">{tile.mark}</span><span>{tile.name}</span><ExternalLink size={12}/></a> })}<button className="dock-tile add-tile" onClick={() => { setTileFormOpen(!tileFormOpen); setTileError('') }} aria-expanded={tileFormOpen}><span className="dock-mark"><Plus size={15}/></span><span>Add tile</span></button></div>
       {tileFormOpen && <form className="tile-form" onSubmit={(event) => { event.preventDefault(); try { const parsed = normalizeWebUrl(tileUrl); if (!parsed) throw new Error(); const name = tileName.trim().slice(0, 24); if (!name) throw new Error(); const next = [...customTiles, { name, url: parsed, mark: name.slice(0, 2).toUpperCase() }].slice(0, 12); setCustomTiles(next); localStorage.setItem('pixblix-tiles', JSON.stringify(next)); setTileName(''); setTileUrl(''); setTileError(''); setTileFormOpen(false) } catch { setTileError('Enter a tile name and a valid website URL.') } }}><label>Tile name<input value={tileName} onChange={(event) => setTileName(event.target.value)} maxLength={24} required placeholder="Portfolio"/></label><label>Website URL<input value={tileUrl} onChange={(event) => setTileUrl(event.target.value)} required placeholder="https://example.com"/></label>{tileError && <p role="alert">{tileError}</p>}<button type="submit">Save tile</button></form>}
     </div>
     <div className="widget-grid">

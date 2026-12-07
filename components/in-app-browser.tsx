@@ -17,6 +17,22 @@ export function normalizeWebUrl(value: string): string | null {
   }
 }
 
+export function openExternalWebUrl(value: string) {
+  const safeUrl = normalizeWebUrl(value)
+  if (!safeUrl) return
+
+  if (window.top && window.top !== window) {
+    try {
+      window.top.location.href = safeUrl
+    } catch {
+      window.open(safeUrl, '_blank', 'noopener,noreferrer')
+    }
+    return
+  }
+
+  window.open(safeUrl, '_blank', 'noopener,noreferrer')
+}
+
 export function InAppBrowser({ url, onClose }: { url: string; onClose: () => void }) {
   const iframeRef = useRef<HTMLIFrameElement>(null)
   const [address, setAddress] = useState(url)
@@ -46,8 +62,7 @@ export function InAppBrowser({ url, onClose }: { url: string; onClose: () => voi
   }
 
   function openExternal() {
-    const safeUrl = normalizeWebUrl(frameUrl)
-    if (safeUrl) window.open(safeUrl, '_blank', 'noopener,noreferrer')
+    openExternalWebUrl(frameUrl)
   }
 
   return (
