@@ -7,7 +7,7 @@ const geist = Geist({ subsets: ['latin'], variable: '--font-geist' })
 const geistMono = Geist_Mono({ subsets: ['latin'], variable: '--font-geist-mono' })
 
 const deploymentHost = process.env.VERCEL_PROJECT_PRODUCTION_URL || process.env.VERCEL_URL
-const metadataBase = deploymentHost ? new URL(`https://${deploymentHost}`) : undefined
+const metadataBase = new URL(deploymentHost ? `https://${deploymentHost}` : 'http://localhost:3000')
 
 export const metadata: Metadata = {
   metadataBase,
