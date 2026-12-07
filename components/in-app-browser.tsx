@@ -61,6 +61,14 @@ export function InAppBrowser({ url, onClose }: { url: string; onClose: () => voi
     setLoading(true)
   }
 
+  function goBack() {
+    try {
+      iframeRef.current?.contentWindow?.history.back()
+    } catch {
+      setAddressError('Back navigation is blocked for this website. Use the website’s own navigation or open it in a new tab.')
+    }
+  }
+
   function openExternal() {
     openExternalWebUrl(frameUrl)
   }
@@ -72,7 +80,7 @@ export function InAppBrowser({ url, onClose }: { url: string; onClose: () => voi
           <div className="browser-brand"><span className="browser-brand-mark" aria-hidden="true">P</span><div><h2 id="browser-title">Pixblix Web</h2><span>Sandboxed in-app view</span></div></div>
           <button className="browser-close" type="button" aria-label="Close browser" onClick={onClose}><X size={19}/></button>
           <div className="browser-controls">
-            <button className="browser-icon-button" type="button" aria-label="Go back" title="Go back" onClick={() => iframeRef.current?.contentWindow?.history.back()}><ArrowLeft size={17}/></button>
+            <button className="browser-icon-button" type="button" aria-label="Go back" title="Go back" onClick={goBack}><ArrowLeft size={17}/></button>
             <button className="browser-icon-button" type="button" aria-label="Reload page" title="Reload page" onClick={() => { setLoading(true); setReloadVersion((version) => version + 1) }}><RefreshCw size={16}/></button>
             <form className="browser-address-form" onSubmit={navigate}>
               <label className="sr-only" htmlFor="pixblix-browser-address">Website address</label>
