@@ -59,26 +59,51 @@ export async function GET(request: NextRequest) {
   } else {
     const searchUrl = new URL('https://en.wikipedia.org/w/api.php')
     searchUrl.search = new URLSearchParams({ action: 'query', list: 'search', srsearch: query, srlimit: '10', sroffset: String(start - 1), format: 'json', origin: '*' }).toString()
-    const [searchPayload, summary, duck] = await Promise.all([
+    const [searchPayload, summary, duck, communityPayload] = await Promise.all([
       json<{ query?: { search?: Array<{ title: string; snippet: string; pageid: number }>; searchinfo?: { totalhits?: number } } }>(searchUrl.toString()),
       json<{ title?: string; extract?: string; content_urls?: { desktop?: { page?: string } }; thumbnail?: { source?: string }; originalimage?: { source?: string } }>(`https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(query.replace(/\s+/g, '_'))}`),
       json<{ AbstractText?: string; AbstractURL?: string; RelatedTopics?: Array<{ Text?: string; FirstURL?: string }> }>(`https://api.duckduckgo.com/?${new URLSearchParams({ q: query, format: 'json', no_html: '1', skip_disambig: '1' })}`),
+      json<{ nbHits?: number; hits?: Array<{ title?: string; story_title?: string; url?: string; objectID?: string; author?: string; points?: number }> }>(`https://hn.algolia.com/api/v1/search?${new URLSearchParams({ query, tags: 'story', hitsPerPage: '10', page: String(Math.floor((start - 1) / 10)) })}`),
     ])
-    const searchRows = (searchPayload as { query?: { search?: Array<{ title: string; snippet: string; pageid: number }> } } | null)?.query?.search || []
-    results = searchRows.map((item) => {
+    const searchRows = searchPayload?.query?.search || []
+    const wikipediaResults = searchRows.map((item) => {
       const link = `https://en.wikipedia.org/?curid=${item.pageid}`
-      return { title: item.title, link, displayLink: 'en.wikipedia.org', snippet: plainText(item.snippet), image: '', thumbnail: '' }
+      return { title: item.title, link, displayLink: 'en.wikipedia.org', snippet: plainText(item.snippet), source: 'Wikipedia', image: '', thumbnail: '' }
+    })
+    const communityResults = (communityPayload?.hits || []).map((hit) => {
+      const link = safeLink(hit.url, `https://news.ycombinator.com/item?id=${hit.objectID || ''}`)
+      return {
+        title: hit.title || hit.story_title || 'Hacker News discussion',
+        link,
+        displayLink: new URL(link).hostname,
+        snippet: `${hit.points || 0} points · shared by ${hit.author || 'Hacker News readers'}`,
+        source: 'Hacker News',
+      }
     })
     const title = summary?.title || ''
     const excerpt = summary?.extract || duck?.AbstractText || ''
-    answer = excerpt ? excerpt.slice(0, 900) : results.length ? `Wikipedia found ${results.length} relevant reference${results.length === 1 ? '' : 's'} for “${query}”. Open a result to read the source article.` : `No matching public reference was found for “${query}”. Try a shorter or more specific search.`
+    const summaryResult = title && summary?.content_urls?.desktop?.page ? [{
+      title,
+      link: safeLink(summary.content_urls.desktop.page),
+      displayLink: 'en.wikipedia.org',
+      snippet: excerpt.slice(0, 360),
+      source: 'Wikipedia',
+      image: safeLink(summary.originalimage?.source),
+      thumbnail: safeLink(summary.thumbnail?.source),
+    }] : []
+    const related = duck?.RelatedTopics?.flatMap((item) => item.Text && item.FirstURL ? [{
+      title: item.Text.split(' - ')[0].slice(0, 100),
+      link: safeLink(item.FirstURL),
+      displayLink: 'duckduckgo.com',
+      snippet: item.Text.slice(0, 400),
+      source: 'DuckDuckGo',
+    }] : []) || []
+    results = [...summaryResult, ...wikipediaResults.slice(0, 6), ...communityResults.slice(0, 8), ...related.slice(0, 6)]
+      .filter((item, index, list) => item.link && list.findIndex((other) => other.link === item.link) === index)
+      .slice(0, 20)
+    answer = excerpt ? excerpt.slice(0, 900) : results.length ? `Found ${results.length} public references across the available sources for “${query}”. Open a result to read the source.` : `No matching public reference was found for “${query}”. Try a shorter or more specific search.`
     answerSource = safeLink(summary?.content_urls?.desktop?.page || duck?.AbstractURL)
-    if (title && summary?.content_urls?.desktop?.page) {
-      results = [{ title, link: safeLink(summary.content_urls.desktop.page), displayLink: 'en.wikipedia.org', snippet: excerpt.slice(0, 360), image: safeLink(summary.originalimage?.source), thumbnail: safeLink(summary.thumbnail?.source) }, ...results.filter((item) => item.title.toLowerCase() !== title.toLowerCase())]
-    }
-    const related = duck?.RelatedTopics?.flatMap((item) => item.Text && item.FirstURL ? [{ title: item.Text.split(' - ')[0].slice(0, 100), link: safeLink(item.FirstURL), displayLink: 'duckduckgo.com', snippet: item.Text.slice(0, 400) }] : []) || []
-    results = [...results, ...related].filter((item, index, list) => item.link && list.findIndex((other) => other.link === item.link) === index).slice(0, 12)
-    total = String((searchPayload as { query?: { searchinfo?: { totalhits?: number } } } | null)?.query?.searchinfo?.totalhits ?? results.length)
+    total = String(results.length)
   }
 
   return NextResponse.json({ query, type, results, totalResults: total, searchTime: Number(((performance.now() - started) / 1000).toFixed(2)), demo: false, answer, answerSource, questions }, { headers: { 'Cache-Control': 'public, s-maxage=300, stale-while-revalidate=600' } })
