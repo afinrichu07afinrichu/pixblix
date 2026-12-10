@@ -22,6 +22,9 @@ export const metadata: Metadata = {
     follow: true,
     googleBot: { index: true, follow: true, 'max-image-preview': 'large', 'max-snippet': -1, 'max-video-preview': -1 },
   },
+  verification: {
+    google: 'VdtMPA2W6FvkWejAJKL4nGNM4EixZ98EHLy5pZKPxjA',
+  },
   openGraph: {
     type: 'website',
     locale: 'en_US',
