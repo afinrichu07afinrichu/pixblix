@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import type { SearchTab, SearchResult } from '@/types/search'
 
-const allowedTypes = new Set<SearchTab>(['web', 'image', 'news', 'video'])
+const allowedTypes = new Set<SearchTab>(['web', 'app', 'image', 'news', 'video'])
 const headers = { 'User-Agent': 'Pixblix/1.0 (public multi-source search)' }
 const json = async <T,>(url: string): Promise<T | null> => {
   try {
@@ -63,7 +63,32 @@ export async function GET(request: NextRequest) {
   let answerSource = ''
   let total = '0'
 
-  if (type === 'image') {
+  if (type === 'app') {
+    const storeUrl = new URL('https://itunes.apple.com/search')
+    storeUrl.search = new URLSearchParams({ term: query, entity: 'software', limit: '30', country: 'in' }).toString()
+    const [store, play, fdroid] = await Promise.all([
+      json<{ resultCount?: number; results?: Array<{ trackName?: string; sellerName?: string; description?: string; trackViewUrl?: string; artworkUrl512?: string; artworkUrl100?: string; averageUserRating?: number; userRatingCount?: number; primaryGenreName?: string }> }>(storeUrl.toString()),
+      Promise.resolve({ url: `https://play.google.com/store/search?q=${encodeURIComponent(query)}&c=apps` }),
+      Promise.resolve({ url: `https://search.f-droid.org/?q=${encodeURIComponent(query)}` }),
+    ])
+    const appResults: SearchResult[] = (store?.results || []).map((app) => ({
+      title: app.trackName || 'App',
+      link: safeLink(app.trackViewUrl),
+      displayLink: 'apps.apple.com',
+      snippet: `${app.sellerName || 'App publisher'} · ${app.primaryGenreName || 'App'}${app.averageUserRating ? ` · ★ ${app.averageUserRating.toFixed(1)} (${app.userRatingCount || 0} ratings)` : ''}. ${plainText(app.description || '').slice(0, 220)}`,
+      source: 'Apple App Store',
+      image: safeLink(app.artworkUrl512),
+      thumbnail: safeLink(app.artworkUrl100 || app.artworkUrl512),
+    })).filter((item) => item.link)
+    results = unique([
+      ...appResults,
+      { title: `Search “${query}” on Google Play`, link: play.url, displayLink: 'play.google.com', snippet: 'Find Android apps on the official Google Play Store. Availability depends on your device and country.', source: 'Google Play' },
+      { title: `Search “${query}” on F-Droid`, link: fdroid.url, displayLink: 'f-droid.org', snippet: 'Find free and open-source Android apps in the F-Droid catalogue.', source: 'F-Droid' },
+    ]).slice(0, 32)
+    total = String(store?.resultCount || results.length)
+    answer = `App search for “${query}”. Results include Apple App Store listings and direct searches for Google Play and F-Droid. Open a store result to view availability and install options.`
+    answerSource = play.url
+  } else if (type === 'image') {
     const commonsUrl = new URL('https://commons.wikimedia.org/w/api.php')
     commonsUrl.search = new URLSearchParams({ action: 'query', generator: 'search', gsrsearch: query, gsrnamespace: '6', gsrlimit: '18', prop: 'imageinfo', iiprop: 'url|size', iiurlwidth: '640', format: 'json', origin: '*' }).toString()
     const nasaUrl = new URL('https://images-api.nasa.gov/search')
