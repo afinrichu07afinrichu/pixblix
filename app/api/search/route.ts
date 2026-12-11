@@ -121,11 +121,25 @@ export async function GET(request: NextRequest) {
   } else if (type === 'news') {
     const gdeltUrl = new URL('https://api.gdeltproject.org/api/v2/doc/doc')
     gdeltUrl.search = new URLSearchParams({ query: query || '("India" OR "world")', mode: 'ArtList', format: 'json', sort: 'DateDesc', maxrecords: '50', sourcelang: 'english' }).toString()
-    const [rssBody, gdelt] = await Promise.all([
+    const publisherFeeds = [
+      { name: 'BBC World', url: 'https://feeds.bbci.co.uk/news/world/rss.xml' },
+      { name: 'BBC India', url: 'https://feeds.bbci.co.uk/news/world/asia/india/rss.xml' },
+      { name: 'Al Jazeera', url: 'https://www.aljazeera.com/xml/rss/all.xml' },
+      { name: 'DW News', url: 'https://rss.dw.com/rdf/rss-en-all' },
+      { name: 'The Guardian', url: 'https://www.theguardian.com/world/rss' },
+      { name: 'NPR', url: 'https://feeds.npr.org/1001/rss.xml' },
+      { name: 'The Hindu', url: 'https://www.thehindu.com/news/national/feeder/default.rss' },
+      { name: 'The Indian Express', url: 'https://indianexpress.com/section/india/feed/' },
+      { name: 'NDTV', url: 'https://feeds.feedburner.com/ndtvnews-top-stories' },
+      { name: 'PIB India', url: 'https://pib.gov.in/RssMain.aspx? Modi' },
+    ]
+    const [googleRssBody, gdelt, ...feedBodies] = await Promise.all([
       xml(newsRss(query || 'India OR world news')),
       json<{ articles?: Array<{ title?: string; url?: string; domain?: string; seendate?: string; socialimage?: string; sourcecountry?: string; language?: string }> }>(gdeltUrl.toString()),
+      ...publisherFeeds.map((feed) => xml(feed.url)),
     ])
-    const rssResults = rssItems(rssBody, 'Google News publisher feed')
+    const googleResults = rssItems(googleRssBody, 'Google News')
+    const publisherResults = query ? [] : feedBodies.flatMap((body, index) => rssItems(body, publisherFeeds[index].name))
     const gdeltResults = (gdelt?.articles || []).map((article) => {
       const link = safeLink(article.url)
       return {
@@ -139,9 +153,11 @@ export async function GET(request: NextRequest) {
         thumbnail: safeLink(article.socialimage),
       }
     }).filter((item) => item.link)
-    results = unique([...rssResults, ...gdeltResults]).slice(0, 40)
+    results = unique([...publisherResults, ...googleResults, ...gdeltResults]).slice(0, 60)
     total = String(results.length)
-    answer = query ? `News search results for “${query}” from Google News feeds and the GDELT global news index.` : 'Latest general news from India and around the world, collected from public news feeds and the GDELT news index.'
+    answer = query
+      ? `News search results for “${query}” from Google News publisher feeds and the GDELT global news index.`
+      : 'Latest headlines from multiple international and Indian publishers, alongside Google News and the GDELT global news index. Each story is labelled with its publisher.'
     answerSource = 'https://news.google.com/'
   } else if (type === 'video') {
     const peerTubeUrl = new URL('https://peertube.tv/api/v1/search/videos')
