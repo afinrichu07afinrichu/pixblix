@@ -131,7 +131,7 @@ export async function GET(request: NextRequest) {
       { name: 'The Hindu', url: 'https://www.thehindu.com/news/national/feeder/default.rss' },
       { name: 'The Indian Express', url: 'https://indianexpress.com/section/india/feed/' },
       { name: 'NDTV', url: 'https://feeds.feedburner.com/ndtvnews-top-stories' },
-      { name: 'PIB India', url: 'https://pib.gov.in/RssMain.aspx? Modi' },
+      { name: 'PIB India', url: 'https://pib.gov.in/RssMain.aspx?ModId=6&Lang=1' },
     ]
     const [googleRssBody, gdelt, ...feedBodies] = await Promise.all([
       xml(newsRss(query || 'India OR world news')),
