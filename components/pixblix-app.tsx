@@ -14,7 +14,7 @@ import { InAppBrowser, normalizeWebUrl, openExternalWebUrl } from '@/components/
 import { NeuralIdModal, type NeuralProfile } from '@/components/neural-id'
 
 const trending = ['AI Processors', 'Space Exploration', 'Quantum Computing', 'Global Tech News']
-const externalAccountDomains = ['google.com', 'youtube.com', 'chatgpt.com', 'openai.com', 'github.com']
+const externalAccountDomains = ['google.com', 'youtube.com', 'chatgpt.com', 'openai.com', 'github.com', 'play.google.com', 'apps.apple.com', 'f-droid.org']
 const fetcher = async (url: string): Promise<SearchResponse> => { const response = await fetch(url); if (!response.ok) throw new Error('Search is temporarily unavailable'); return response.json() }
 
 function readHistory() { try { return JSON.parse(localStorage.getItem('pixblix-history') || '[]') as string[] } catch { return [] } }
