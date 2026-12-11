@@ -37,7 +37,38 @@ const rssItems = (body: string, source: string): SearchResult[] => {
     }
   }).filter((item) => item.link && item.title)
 }
-const unique = (items: SearchResult[]) => items.filter((item, index) => item.link && items.findIndex((other) => other.link === item.link) === index)
+const unique = (items: SearchResult[]) => items.filter((item, index) => {
+  if (!item.link) return false
+  try {
+    const normalized = new URL(item.link)
+    normalized.hash = ''
+    normalized.hostname = normalized.hostname.toLowerCase().replace(/^www\\./, '')
+    normalized.pathname = normalized.pathname.replace(/\\/$/, '') || '/'
+    const key = normalized.toString()
+    return items.findIndex((other) => {
+      try {
+        const candidate = new URL(other.link)
+        candidate.hash = ''
+        candidate.hostname = candidate.hostname.toLowerCase().replace(/^www\\./, '')
+        candidate.pathname = candidate.pathname.replace(/\\/$/, '') || '/'
+        return candidate.toString() === key
+      } catch { return false }
+    }) === index
+  } catch { return items.findIndex((other) => other.link === item.link) === index }
+})
+const rankResults = (items: SearchResult[], query: string) => {
+  const terms = query.toLowerCase().split(/\\s+/).filter((term) => term.length > 1)
+  return [...items].sort((a, b) => {
+    const score = (item: SearchResult) => {
+      const title = item.title.toLowerCase()
+      const text = `${title} ${item.snippet.toLowerCase()}`
+      return (title === query.toLowerCase() ? 100 : 0)
+        + (title.includes(query.toLowerCase()) ? 40 : 0)
+        + terms.reduce((sum, term) => sum + (title.includes(term) ? 8 : 0) + (text.includes(term) ? 2 : 0), 0)
+    }
+    return score(b) - score(a)
+  })
+}
 const newsRss = (query: string) => {
   const url = new URL('https://news.google.com/rss/search')
   url.search = new URLSearchParams({ q: query || 'top news India OR world', hl: 'en-IN', gl: 'IN', ceid: 'IN:en' }).toString()
@@ -116,7 +147,7 @@ export async function GET(request: NextRequest) {
       const image = doc.identifier ? `https://archive.org/services/img/${encodeURIComponent(doc.identifier)}` : ''
       return { title: doc.title || 'Internet Archive image collection', link, displayLink: 'archive.org', snippet: plainText(doc.description || 'Image collection indexed by Internet Archive.').slice(0, 320), image, thumbnail: image, source: 'Internet Archive' }
     }).filter((item) => item.link)
-    results = unique([...commonsResults, ...nasaResults, ...archiveResults]).slice(0, 30)
+    results = rankResults(unique([...commonsResults, ...nasaResults, ...archiveResults]), query).slice(0, 30)
     total = String(results.length)
   } else if (type === 'news') {
     const gdeltUrl = new URL('https://api.gdeltproject.org/api/v2/doc/doc')
@@ -160,7 +191,7 @@ export async function GET(request: NextRequest) {
         thumbnail: safeLink(article.socialimage),
       }
     }).filter((item) => item.link)
-    results = unique([...publisherResults, ...googleResults, ...gdeltResults]).slice(0, 60)
+    results = rankResults(unique([...publisherResults, ...googleResults, ...gdeltResults]), query).slice(0, 60)
     total = String(results.length)
     answer = query
       ? `News search results for “${query}” from Google News publisher feeds and the GDELT global news index.`
@@ -185,7 +216,7 @@ export async function GET(request: NextRequest) {
       const image = video.identifier ? `https://archive.org/services/img/${encodeURIComponent(video.identifier)}` : ''
       return { title: video.title || 'Internet Archive video', link, displayLink: 'archive.org', snippet: plainText(video.description || 'Video from Internet Archive.').slice(0, 320), source: 'Internet Archive', image, thumbnail: image }
     }).filter((item) => item.link)
-    results = unique([...peerResults, ...archiveResults]).slice(0, 30)
+    results = rankResults(unique([...peerResults, ...archiveResults]), query).slice(0, 30)
     total = String(results.length)
   } else {
     const wikiUrl = new URL('https://en.wikipedia.org/w/api.php')
@@ -256,7 +287,7 @@ export async function GET(request: NextRequest) {
     const excerpt = summary?.extract || duck?.AbstractText || ''
     const summaryResults = title && summary?.content_urls?.desktop?.page ? [{ title, link: safeLink(summary.content_urls.desktop.page), displayLink: 'en.wikipedia.org', snippet: excerpt.slice(0, 360), source: 'Wikipedia', image: safeLink(summary.originalimage?.source), thumbnail: safeLink(summary.thumbnail?.source) }] : []
     const related = duck?.RelatedTopics?.flatMap((item) => item.Text && item.FirstURL ? [{ title: item.Text.split(' - ')[0].slice(0, 100), link: safeLink(item.FirstURL), displayLink: host(item.FirstURL), snippet: item.Text.slice(0, 300), source: 'DuckDuckGo' }] : []) || []
-    results = unique([...summaryResults, ...wikiResults, ...crossrefResults, ...openAlexResults, ...arxivResults, ...pubmedResults, ...bookResults, ...githubResults, ...stackResults, ...related]).slice(0, 40)
+    results = rankResults(unique([...summaryResults, ...wikiResults, ...crossrefResults, ...openAlexResults, ...arxivResults, ...pubmedResults, ...bookResults, ...githubResults, ...stackResults, ...related]), query).slice(0, 40)
     answer = excerpt ? excerpt.slice(0, 900) : results.length ? `Found public references across ${new Set(results.map((item) => item.source).filter(Boolean)).size} source collections for “${query}”. Open a result to read the original source.` : `No matching public reference was found for “${query}”. Try a shorter or more specific search.`
     answerSource = safeLink(summary?.content_urls?.desktop?.page || duck?.AbstractURL)
     total = String(results.length)
