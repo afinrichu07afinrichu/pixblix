@@ -225,7 +225,7 @@ export async function GET(request: NextRequest) {
     githubUrl.search = new URLSearchParams({ q: query, sort: 'stars', order: 'desc', per_page: '5', page: String(Math.ceil(start / 5)) }).toString()
     const stackUrl = new URL('https://api.stackexchange.com/2.3/search/advanced')
     stackUrl.search = new URLSearchParams({ order: 'desc', sort: 'relevance', q: query, site: 'stackoverflow', pagesize: '5', page: String(Math.ceil(start / 5)) }).toString()
-    const summaryUrl = \`https://en.wikipedia.org/api/rest_v1/page/summary/\${encodeURIComponent(query.replace(/\s+/g, '_'))}\`
+    const summaryUrl = 'https://en.wikipedia.org/api/rest_v1/page/summary/' + encodeURIComponent(query.replace(/\s+/g, '_'))
     const duckUrl = `https://api.duckduckgo.com/?${new URLSearchParams({ q: query, format: 'json', no_html: '1', skip_disambig: '1' })}`
     const [wiki, summary, duck, crossref, openAlex, arxivText, pubmed, books, github, stack] = await Promise.all([
       json<{ query?: { search?: Array<{ title: string; snippet: string; pageid: number }> } }>(wikiUrl.toString()),
