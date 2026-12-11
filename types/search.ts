@@ -1,4 +1,4 @@
-export type SearchTab = 'web' | 'image' | 'news' | 'video'
+export type SearchTab = 'web' | 'app' | 'image' | 'news' | 'video'
 export type SearchResult = {
   title: string
   link: string
