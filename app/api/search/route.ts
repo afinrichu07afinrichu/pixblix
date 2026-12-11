@@ -139,7 +139,14 @@ export async function GET(request: NextRequest) {
       ...publisherFeeds.map((feed) => xml(feed.url)),
     ])
     const googleResults = rssItems(googleRssBody, 'Google News')
-    const publisherResults = query ? [] : feedBodies.flatMap((body, index) => rssItems(body, publisherFeeds[index].name))
+    const queryTerms = query.toLowerCase().split(/\\s+/).filter((term) => term.length > 2 && !['the', 'and', 'for', 'with', 'from', 'latest', 'news'].includes(term))
+    const publisherResults = feedBodies.flatMap((body, index) =>
+      rssItems(body, publisherFeeds[index].name).filter((item) => {
+        if (!query) return true
+        const searchable = `${item.title} ${item.snippet}`.toLowerCase()
+        return queryTerms.length ? queryTerms.every((term) => searchable.includes(term)) : searchable.includes(query.toLowerCase())
+      }),
+    )
     const gdeltResults = (gdelt?.articles || []).map((article) => {
       const link = safeLink(article.url)
       return {
