@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import type { SearchTab, SearchResult } from '@/types/search'
 
-const allowedTypes = new Set<SearchTab>(['web', 'app', 'image', 'news', 'video'])
+const allowedTypes = new Set<SearchTab>(['web', 'app', 'image', 'news', 'video', 'place'])
 const headers = { 'User-Agent': 'Pixblix/1.0 (public multi-source search)' }
 const json = async <T,>(url: string): Promise<T | null> => {
   try {
@@ -187,6 +187,20 @@ export async function GET(request: NextRequest) {
       ? `News search results for “${query}” from Google News publisher feeds and the GDELT global news index.`
       : 'Latest headlines from multiple international and Indian publishers, alongside Google News and the GDELT global news index. Each story is labelled with its publisher.'
     answerSource = 'https://news.google.com/'
+  } else if (type === 'place') {
+    const placesUrl = new URL('https://nominatim.openstreetmap.org/search')
+    placesUrl.search = new URLSearchParams({ q: query, format: 'jsonv2', addressdetails: '1', limit: '20' }).toString()
+    const places = await json<Array<{ place_id?: number; name?: string; display_name?: string; lat?: string; lon?: string; type?: string; class?: string }>>(placesUrl.toString())
+    results = (places || []).map((place) => {
+      const label = place.name || place.display_name?.split(',')[0] || 'Place'
+      const lat = Number(place.lat)
+      const lon = Number(place.lon)
+      const link = Number.isFinite(lat) && Number.isFinite(lon) ? `https://www.openstreetmap.org/?mlat=${lat}&mlon=${lon}#map=16/${lat}/${lon}` : 'https://www.openstreetmap.org/'
+      return { title: label, link, displayLink: 'openstreetmap.org', snippet: [place.type, place.display_name].filter(Boolean).join(' · '), source: 'OpenStreetMap' }
+    })
+    total = String(results.length)
+    answer = `Place results for “${query}” from OpenStreetMap community map data. Verify details and opening hours before travelling.`
+    answerSource = 'https://www.openstreetmap.org/'
   } else if (type === 'video') {
     const peerTubeUrl = new URL('https://peertube.tv/api/v1/search/videos')
     peerTubeUrl.search = new URLSearchParams({ search: query, count: '20', sort: '-publishedAt' }).toString()
