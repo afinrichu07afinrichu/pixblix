@@ -37,37 +37,27 @@ const rssItems = (body: string, source: string): SearchResult[] => {
     }
   }).filter((item) => item.link && item.title)
 }
-const unique = (items: SearchResult[]) => items.filter((item, index) => {
-  if (!item.link) return false
+const normalizeLink = (value: string) => {
   try {
-    const normalized = new URL(item.link)
-    normalized.hash = ''
-    normalized.hostname = normalized.hostname.toLowerCase().replace(/^www\\./, '')
-    normalized.pathname = normalized.pathname.replace(/\\/$/, '') || '/'
-    const key = normalized.toString()
-    return items.findIndex((other) => {
-      try {
-        const candidate = new URL(other.link)
-        candidate.hash = ''
-        candidate.hostname = candidate.hostname.toLowerCase().replace(/^www\\./, '')
-        candidate.pathname = candidate.pathname.replace(/\\/$/, '') || '/'
-        return candidate.toString() === key
-      } catch { return false }
-    }) === index
-  } catch { return items.findIndex((other) => other.link === item.link) === index }
-})
+    const url = new URL(value)
+    url.hash = ''
+    if (url.hostname.toLowerCase().startsWith('www.')) url.hostname = url.hostname.slice(4)
+    if (url.pathname.length > 1 && url.pathname.endsWith('/')) url.pathname = url.pathname.slice(0, -1)
+    return url.toString()
+  } catch { return value }
+}
+const unique = (items: SearchResult[]) => items.filter((item, index) => item.link && items.findIndex((other) => normalizeLink(other.link) === normalizeLink(item.link)) === index)
 const rankResults = (items: SearchResult[], query: string) => {
-  const terms = query.toLowerCase().split(/\\s+/).filter((term) => term.length > 1)
-  return [...items].sort((a, b) => {
-    const score = (item: SearchResult) => {
-      const title = item.title.toLowerCase()
-      const text = `${title} ${item.snippet.toLowerCase()}`
-      return (title === query.toLowerCase() ? 100 : 0)
-        + (title.includes(query.toLowerCase()) ? 40 : 0)
-        + terms.reduce((sum, term) => sum + (title.includes(term) ? 8 : 0) + (text.includes(term) ? 2 : 0), 0)
-    }
-    return score(b) - score(a)
-  })
+  const normalizedQuery = query.toLowerCase().trim()
+  const terms = normalizedQuery.split(' ').filter((term) => term.length > 1)
+  const score = (item: SearchResult) => {
+    const title = item.title.toLowerCase()
+    const text = `${title} ${item.snippet.toLowerCase()}`
+    return (title === normalizedQuery ? 100 : 0)
+      + (title.includes(normalizedQuery) ? 40 : 0)
+      + terms.reduce((sum, term) => sum + (title.includes(term) ? 8 : 0) + (text.includes(term) ? 2 : 0), 0)
+  }
+  return [...items].sort((a, b) => score(b) - score(a))
 }
 const newsRss = (query: string) => {
   const url = new URL('https://news.google.com/rss/search')
