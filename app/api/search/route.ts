@@ -55,8 +55,8 @@ export async function GET(request: NextRequest) {
   const effectiveQuery = query || 'top news India OR world'
   const started = performance.now()
   const questions = query ? [
-    { question: \`What is \${query}?\`, answer: 'Explore the linked public references below for definitions and context.' },
-    { question: \`What is the latest research on \${query}?\`, answer: 'Browse research publications and news reports from the linked sources.' },
+    { question: `What is ${query}?`, answer: 'Explore the linked public references below for definitions and context.' },
+    { question: `What is the latest research on ${query}?`, answer: 'Browse research publications and news reports from the linked sources.' },
   ] : []
   let results: SearchResult[] = []
   let answer = ''
@@ -94,7 +94,7 @@ export async function GET(request: NextRequest) {
     const nasaUrl = new URL('https://images-api.nasa.gov/search')
     nasaUrl.search = new URLSearchParams({ q: query, media_type: 'image', page_size: '12' }).toString()
     const archiveUrl = new URL('https://archive.org/advancedsearch.php')
-    archiveUrl.search = new URLSearchParams({ q: \`(\${query}) AND mediatype:image\`, fl: 'identifier,title,description', rows: '12', page: String(Math.ceil(start / 12)), output: 'json' }).toString()
+    archiveUrl.search = new URLSearchParams({ q: `(${query}) AND mediatype:image`, fl: 'identifier,title,description', rows: '12', page: String(Math.ceil(start / 12)), output: 'json' }).toString()
     const [commons, nasa, archive] = await Promise.all([
       json<{ query?: { pages?: Record<string, { title?: string; imageinfo?: Array<{ url?: string; thumburl?: string }> }> } }>(commonsUrl.toString()),
       json<{ collection?: Array<{ data?: Array<{ title?: string; description?: string; nasa_id?: string; date_created?: string }>; links?: Array<{ href?: string }> }> }>(nasaUrl.toString()),
@@ -108,12 +108,12 @@ export async function GET(request: NextRequest) {
     const nasaResults = (nasa?.collection || []).flatMap((entry) => {
       const data = entry.data?.[0]
       const image = entry.links?.find((link) => link.href)?.href
-      const link = data?.nasa_id ? \`https://images.nasa.gov/details/\${encodeURIComponent(data.nasa_id)}\` : safeLink(image)
+      const link = data?.nasa_id ? `https://images.nasa.gov/details/${encodeURIComponent(data.nasa_id)}` : safeLink(image)
       return image ? [{ title: data?.title || 'NASA image', link, displayLink: 'images.nasa.gov', snippet: (data?.description || 'Image from NASA public media library.').slice(0, 320), image: safeLink(image), thumbnail: safeLink(image), source: 'NASA' }] : []
     })
     const archiveResults = (archive?.response?.docs || []).map((doc) => {
-      const link = doc.identifier ? \`https://archive.org/details/\${encodeURIComponent(doc.identifier)}\` : ''
-      const image = doc.identifier ? \`https://archive.org/services/img/\${encodeURIComponent(doc.identifier)}\` : ''
+      const link = doc.identifier ? `https://archive.org/details/${encodeURIComponent(doc.identifier)}` : ''
+      const image = doc.identifier ? `https://archive.org/services/img/${encodeURIComponent(doc.identifier)}` : ''
       return { title: doc.title || 'Internet Archive image collection', link, displayLink: 'archive.org', snippet: plainText(doc.description || 'Image collection indexed by Internet Archive.').slice(0, 320), image, thumbnail: image, source: 'Internet Archive' }
     }).filter((item) => item.link)
     results = unique([...commonsResults, ...nasaResults, ...archiveResults]).slice(0, 30)
@@ -132,7 +132,7 @@ export async function GET(request: NextRequest) {
         title: article.title || 'News report',
         link,
         displayLink: article.domain || host(link),
-        snippet: \`Reported by \${article.domain || 'news publisher'}\${article.sourcecountry ? \` · \${article.sourcecountry}\` : ''}.\`,
+        snippet: `Reported by ${article.domain || 'news publisher'}${article.sourcecountry ? ` · ${article.sourcecountry}` : ''}.`,
         source: article.domain || 'GDELT News Index',
         publishedAt: article.seendate || 'Recent',
         image: safeLink(article.socialimage),
@@ -141,25 +141,25 @@ export async function GET(request: NextRequest) {
     }).filter((item) => item.link)
     results = unique([...rssResults, ...gdeltResults]).slice(0, 40)
     total = String(results.length)
-    answer = query ? \`News search results for “\${query}” from Google News feeds and the GDELT global news index.\` : 'Latest general news from India and around the world, collected from public news feeds and the GDELT news index.'
+    answer = query ? `News search results for “${query}” from Google News feeds and the GDELT global news index.` : 'Latest general news from India and around the world, collected from public news feeds and the GDELT news index.'
     answerSource = 'https://news.google.com/'
   } else if (type === 'video') {
     const peerTubeUrl = new URL('https://peertube.tv/api/v1/search/videos')
     peerTubeUrl.search = new URLSearchParams({ search: query, count: '20', sort: '-publishedAt' }).toString()
     const archiveUrl = new URL('https://archive.org/advancedsearch.php')
-    archiveUrl.search = new URLSearchParams({ q: \`(\${query}) AND mediatype:movies\`, fl: 'identifier,title,description', rows: '15', page: String(Math.ceil(start / 15)), output: 'json' }).toString()
+    archiveUrl.search = new URLSearchParams({ q: `(${query}) AND mediatype:movies`, fl: 'identifier,title,description', rows: '15', page: String(Math.ceil(start / 15)), output: 'json' }).toString()
     const [peerTube, archive] = await Promise.all([
       json<{ data?: Array<{ name?: string; description?: string; url?: string; uuid?: string; thumbnailPath?: string; channel?: { displayName?: string }; publishedAt?: string; duration?: number }> }>(peerTubeUrl.toString()),
       json<{ response?: { docs?: Array<{ identifier?: string; title?: string; description?: string }> } }>(archiveUrl.toString()),
     ])
     const peerResults = (peerTube?.data || []).map((video) => {
-      const link = safeLink(video.url, video.uuid ? \`https://peertube.tv/videos/watch/\${video.uuid}\` : '')
+      const link = safeLink(video.url, video.uuid ? `https://peertube.tv/videos/watch/${video.uuid}` : '')
       const image = safeLink(video.thumbnailPath, '')
-      return { title: video.name || 'PeerTube video', link, displayLink: host(link), snippet: plainText(video.description || 'Community-hosted video.').slice(0, 320), source: \`PeerTube\${video.channel?.displayName ? \` · \${video.channel.displayName}\` : ''}\`, duration: video.duration ? \`\${Math.floor(video.duration / 60)}:\${String(video.duration % 60).padStart(2, '0')}\` : undefined, image, thumbnail: image, publishedAt: video.publishedAt || undefined }
+      return { title: video.name || 'PeerTube video', link, displayLink: host(link), snippet: plainText(video.description || 'Community-hosted video.').slice(0, 320), source: `PeerTube${video.channel?.displayName ? ` · ${video.channel.displayName}` : ''}`, duration: video.duration ? `${Math.floor(video.duration / 60)}:${String(video.duration % 60).padStart(2, '0')}` : undefined, image, thumbnail: image, publishedAt: video.publishedAt || undefined }
     }).filter((item) => item.link)
     const archiveResults = (archive?.response?.docs || []).map((video) => {
-      const link = video.identifier ? \`https://archive.org/details/\${encodeURIComponent(video.identifier)}\` : ''
-      const image = video.identifier ? \`https://archive.org/services/img/\${encodeURIComponent(video.identifier)}\` : ''
+      const link = video.identifier ? `https://archive.org/details/${encodeURIComponent(video.identifier)}` : ''
+      const image = video.identifier ? `https://archive.org/services/img/${encodeURIComponent(video.identifier)}` : ''
       return { title: video.title || 'Internet Archive video', link, displayLink: 'archive.org', snippet: plainText(video.description || 'Video from Internet Archive.').slice(0, 320), source: 'Internet Archive', image, thumbnail: image }
     }).filter((item) => item.link)
     results = unique([...peerResults, ...archiveResults]).slice(0, 30)
@@ -172,7 +172,7 @@ export async function GET(request: NextRequest) {
     const openAlexUrl = new URL('https://api.openalex.org/works')
     openAlexUrl.search = new URLSearchParams({ search: query, per_page: '5', page: String(Math.ceil(start / 5)), select: 'id,doi,title,publication_year,authorships,primary_location,biblio' }).toString()
     const arxivUrl = new URL('https://export.arxiv.org/api/query')
-    arxivUrl.search = new URLSearchParams({ search_query: \`all:\${query}\`, start: String(start - 1), max_results: '5', sortBy: 'relevance', sortOrder: 'descending' }).toString()
+    arxivUrl.search = new URLSearchParams({ search_query: `all:${query}`, start: String(start - 1), max_results: '5', sortBy: 'relevance', sortOrder: 'descending' }).toString()
     const pubmedUrl = new URL('https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi')
     pubmedUrl.search = new URLSearchParams({ db: 'pubmed', term: query, retmode: 'json', retmax: '5', retstart: String(start - 1), sort: 'relevance' }).toString()
     const booksUrl = new URL('https://openlibrary.org/search.json')
@@ -181,8 +181,8 @@ export async function GET(request: NextRequest) {
     githubUrl.search = new URLSearchParams({ q: query, sort: 'stars', order: 'desc', per_page: '5', page: String(Math.ceil(start / 5)) }).toString()
     const stackUrl = new URL('https://api.stackexchange.com/2.3/search/advanced')
     stackUrl.search = new URLSearchParams({ order: 'desc', sort: 'relevance', q: query, site: 'stackoverflow', pagesize: '5', page: String(Math.ceil(start / 5)) }).toString()
-    const summaryUrl = \`https://en.wikipedia.org/api/rest_v1/page/summary/\${encodeURIComponent(query.replace(/\\s+/g, '_'))}\`
-    const duckUrl = \`https://api.duckduckgo.com/?\${new URLSearchParams({ q: query, format: 'json', no_html: '1', skip_disambig: '1' })}\`
+    const summaryUrl = `https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(query.replace(/\\s+/g, '_'))}`
+    const duckUrl = `https://api.duckduckgo.com/?${new URLSearchParams({ q: query, format: 'json', no_html: '1', skip_disambig: '1' })}`
     const [wiki, summary, duck, crossref, openAlex, arxivText, pubmed, books, github, stack] = await Promise.all([
       json<{ query?: { search?: Array<{ title: string; snippet: string; pageid: number }> } }>(wikiUrl.toString()),
       json<{ title?: string; extract?: string; content_urls?: { desktop?: { page?: string } }; thumbnail?: { source?: string }; originalimage?: { source?: string } }>(summaryUrl),
@@ -196,42 +196,42 @@ export async function GET(request: NextRequest) {
       json<{ items?: Array<{ title?: string; link?: string; body?: string; score?: number; answer_count?: number; is_answered?: boolean; tags?: string[] }> }>(stackUrl.toString()),
     ])
     const rows = wiki?.query?.search || []
-    const wikiResults = rows.map((item) => ({ title: item.title, link: \`https://en.wikipedia.org/?curid=\${item.pageid}\`, displayLink: 'en.wikipedia.org', snippet: plainText(item.snippet), source: 'Wikipedia' }))
+    const wikiResults = rows.map((item) => ({ title: item.title, link: `https://en.wikipedia.org/?curid=${item.pageid}`, displayLink: 'en.wikipedia.org', snippet: plainText(item.snippet), source: 'Wikipedia' }))
     const crossrefResults = (crossref?.message?.items || []).map((item) => {
       const link = safeLink(item.URL)
       const author = item.author?.slice(0, 2).map((person) => [person.given, person.family].filter(Boolean).join(' ')).filter(Boolean).join(', ')
       const date = item['published-print']?.['date-parts']?.[0]?.[0] || item['published-online']?.['date-parts']?.[0]?.[0]
-      return { title: item.title?.[0] || 'Research publication', link, displayLink: host(link), snippet: \`\${author ? author + '. ' : ''}\${plainText(item.abstract || 'Research metadata indexed by Crossref.').slice(0, 300)}\`, source: \`Crossref\${date ? \` · \${date}\` : ''}\` }
+      return { title: item.title?.[0] || 'Research publication', link, displayLink: host(link), snippet: `${author ? author + '. ' : ''}${plainText(item.abstract || 'Research metadata indexed by Crossref.').slice(0, 300)}`, source: `Crossref${date ? ` · ${date}` : ''}` }
     }).filter((item) => item.link)
     const openAlexResults = (openAlex?.results || []).map((item) => {
       const link = safeLink(item.primary_location?.landing_page_url || item.doi || item.id)
-      return { title: item.title || 'Scholarly work', link, displayLink: host(link), snippet: \`Academic work\${item.publication_year ? \` · \${item.publication_year}\` : ''}\${item.authorships?.[0]?.author?.display_name ? \` · \${item.authorships[0].author.display_name}\` : ''}\`, source: 'OpenAlex' }
+      return { title: item.title || 'Scholarly work', link, displayLink: host(link), snippet: `Academic work${item.publication_year ? ` · ${item.publication_year}` : ''}${item.authorships?.[0]?.author?.display_name ? ` · ${item.authorships[0].author.display_name}` : ''}`, source: 'OpenAlex' }
     }).filter((item) => item.link)
     const arxivResults: SearchResult[] = (arxivText.match(/<entry>[\\s\\S]*?<\\/entry>/gi) || []).map((entry) => {
       const read = (tag: string) => { const match = entry.match(new RegExp('<' + tag + '(?:\\\\s[^>]*)?>([\\\\s\\\\S]*?)<\\\\/' + tag + '>', 'i')); return match ? plainText(match[1]) : '' }
       const link = safeLink(read('id'))
       return { title: read('title') || 'arXiv paper', link, displayLink: 'arxiv.org', snippet: read('summary').slice(0, 320), source: 'arXiv', publishedAt: read('published') }
     }).filter((item) => item.link)
-    const pubmedResults = (pubmed?.esearchresult?.idlist || []).map((id) => ({ title: \`PubMed record \${id}\`, link: \`https://pubmed.ncbi.nlm.nih.gov/\${id}/\`, displayLink: 'pubmed.ncbi.nlm.nih.gov', snippet: 'Biomedical and life-sciences literature record. Open PubMed for the abstract and citation details.', source: 'PubMed' }))
+    const pubmedResults = (pubmed?.esearchresult?.idlist || []).map((id) => ({ title: `PubMed record ${id}`, link: `https://pubmed.ncbi.nlm.nih.gov/${id}/`, displayLink: 'pubmed.ncbi.nlm.nih.gov', snippet: 'Biomedical and life-sciences literature record. Open PubMed for the abstract and citation details.', source: 'PubMed' }))
     const bookResults = (books?.docs || []).map((book) => {
-      const link = book.key ? \`https://openlibrary.org\${book.key}\` : ''
-      const image = book.cover_i ? \`https://covers.openlibrary.org/b/id/\${book.cover_i}-M.jpg\` : ''
-      return { title: book.title || 'Book', link, displayLink: 'openlibrary.org', snippet: \`\${book.author_name?.slice(0, 3).join(', ') || 'Unknown author'}\${book.first_publish_year ? \` · first published \${book.first_publish_year}\` : ''}\`, source: 'Open Library', image, thumbnail: image }
+      const link = book.key ? `https://openlibrary.org${book.key}` : ''
+      const image = book.cover_i ? `https://covers.openlibrary.org/b/id/${book.cover_i}-M.jpg` : ''
+      return { title: book.title || 'Book', link, displayLink: 'openlibrary.org', snippet: `${book.author_name?.slice(0, 3).join(', ') || 'Unknown author'}${book.first_publish_year ? ` · first published ${book.first_publish_year}` : ''}`, source: 'Open Library', image, thumbnail: image }
     }).filter((item) => item.link)
     const githubResults = (github?.items || []).map((item) => {
       const link = safeLink(item.html_url)
-      return { title: item.full_name || 'GitHub repository', link, displayLink: 'github.com', snippet: \`\${item.description || 'Public source-code repository.'}\${item.language ? \` · \${item.language}\` : ''}\`, source: \`GitHub · ★ \${item.stargazers_count || 0}\` }
+      return { title: item.full_name || 'GitHub repository', link, displayLink: 'github.com', snippet: `${item.description || 'Public source-code repository.'}${item.language ? ` · ${item.language}` : ''}`, source: `GitHub · ★ ${item.stargazers_count || 0}` }
     }).filter((item) => item.link)
     const stackResults = (stack?.items || []).map((item) => {
       const link = safeLink(item.link)
-      return { title: item.title || 'Stack Overflow question', link, displayLink: host(link), snippet: \`\${plainText(item.body || 'Community programming question.').slice(0, 260)} · \${item.tags?.slice(0, 3).join(', ') || 'Q&A'}\`, source: \`Stack Overflow · \${item.score || 0} votes · \${item.answer_count || 0} answers\` }
+      return { title: item.title || 'Stack Overflow question', link, displayLink: host(link), snippet: `${plainText(item.body || 'Community programming question.').slice(0, 260)} · ${item.tags?.slice(0, 3).join(', ') || 'Q&A'}`, source: `Stack Overflow · ${item.score || 0} votes · ${item.answer_count || 0} answers` }
     }).filter((item) => item.link)
     const title = summary?.title || ''
     const excerpt = summary?.extract || duck?.AbstractText || ''
     const summaryResults = title && summary?.content_urls?.desktop?.page ? [{ title, link: safeLink(summary.content_urls.desktop.page), displayLink: 'en.wikipedia.org', snippet: excerpt.slice(0, 360), source: 'Wikipedia', image: safeLink(summary.originalimage?.source), thumbnail: safeLink(summary.thumbnail?.source) }] : []
     const related = duck?.RelatedTopics?.flatMap((item) => item.Text && item.FirstURL ? [{ title: item.Text.split(' - ')[0].slice(0, 100), link: safeLink(item.FirstURL), displayLink: host(item.FirstURL), snippet: item.Text.slice(0, 300), source: 'DuckDuckGo' }] : []) || []
     results = unique([...summaryResults, ...wikiResults, ...crossrefResults, ...openAlexResults, ...arxivResults, ...pubmedResults, ...bookResults, ...githubResults, ...stackResults, ...related]).slice(0, 40)
-    answer = excerpt ? excerpt.slice(0, 900) : results.length ? \`Found public references across \${new Set(results.map((item) => item.source).filter(Boolean)).size} source collections for “\${query}”. Open a result to read the original source.\` : \`No matching public reference was found for “\${query}”. Try a shorter or more specific search.\`
+    answer = excerpt ? excerpt.slice(0, 900) : results.length ? `Found public references across ${new Set(results.map((item) => item.source).filter(Boolean)).size} source collections for “${query}”. Open a result to read the original source.` : `No matching public reference was found for “${query}”. Try a shorter or more specific search.`
     answerSource = safeLink(summary?.content_urls?.desktop?.page || duck?.AbstractURL)
     total = String(results.length)
   }
