@@ -223,8 +223,11 @@ export async function GET(request: NextRequest) {
       const link = safeLink(item.primary_location?.landing_page_url || item.doi || item.id)
       return { title: item.title || 'Scholarly work', link, displayLink: host(link), snippet: `Academic work${item.publication_year ? ` · ${item.publication_year}` : ''}${item.authorships?.[0]?.author?.display_name ? ` · ${item.authorships[0].author.display_name}` : ''}`, source: 'OpenAlex' }
     }).filter((item) => item.link)
-    const arxivResults: SearchResult[] = (arxivText.match(/<entry>[\\s\\S]*?<\\/entry>/gi) || []).map((entry) => {
-      const read = (tag: string) => { const match = entry.match(new RegExp('<' + tag + '(?:\\\\s[^>]*)?>([\\\\s\\\\S]*?)<\\\\/' + tag + '>', 'i')); return match ? plainText(match[1]) : '' }
+    const arxivResults: SearchResult[] = (arxivText.split('<entry>').slice(1).map((part) => '<entry>' + part.split('</entry>')[0] + '</entry>')).map((entry) => {
+      const read = (tag: string) => {
+        const match = entry.match(new RegExp('<' + tag + '(?:\\s[^>]*)?>([\\s\\S]*?)<\\/' + tag + '>', 'i'))
+        return match ? plainText(match[1]) : ''
+      }
       const link = safeLink(read('id'))
       return { title: read('title') || 'arXiv paper', link, displayLink: 'arxiv.org', snippet: read('summary').slice(0, 320), source: 'arXiv', publishedAt: read('published') }
     }).filter((item) => item.link)
