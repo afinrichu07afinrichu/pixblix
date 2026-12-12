@@ -8,7 +8,7 @@ const games = [
  {id:'guess',name:'Number Guess',emoji:'🔢',desc:'Take turns finding the secret number.',players:'1–6'},
  {id:'rps',name:'Rock Paper Scissors',emoji:'✊',desc:'Secret choices and a group reveal.',players:'2–6'},
  {id:'2048',name:'2048',emoji:'🔲',desc:'Slide and merge matching tiles.',players:'1'},
- {id:'snake',name:'Snake',emoji:'🐍',desc:'Collect food without hitting yourself or a wall.',players:'1'},
+ {id:'space',name:'Galaxy Defender',emoji:'🚀',desc:'Dodge meteor showers in a neon space arcade.',players:'1'},
  {id:'word',name:'Word Scramble',emoji:'🔤',desc:'Unscramble the hidden word.',players:'1'},
  {id:'math',name:'Math Sprint',emoji:'➗',desc:'Solve a question each and compare scores.',players:'1–6'},
  {id:'dots',name:'Dots & Boxes',emoji:'▦',desc:'Draw edges and complete boxes.',players:'2'}
@@ -41,7 +41,7 @@ export default function PixblixGames(){
  const [reaction,setReaction]=useState('ready'), [reactionStart,setReactionStart]=useState(0), [reactionMs,setReactionMs]=useState<number|null>(null)
  const [rps,setRps]=useState<Choice[]>([]), [revealed,setRevealed]=useState(false)
  const [tiles,setTiles]=useState(makeTiles())
- const [snake,setSnake]=useState([43,44,45]), [food,setFood]=useState(46), [snakeOver,setSnakeOver]=useState(false)
+ const [shipLane,setShipLane]=useState(1), [meteors,setMeteors]=useState<number[]>([]), [spaceScore,setSpaceScore]=useState(0), [spaceOver,setSpaceOver]=useState(false), [spacePlaying,setSpacePlaying]=useState(false)
  const [word,setWord]=useState(words[rand(words.length)]), [answer,setAnswer]=useState('')
  const [math,setMath]=useState(makeQuestion()), [mathInput,setMathInput]=useState(''), [mathDone,setMathDone]=useState(Array(6).fill(false))
  const [edges,setEdges]=useState(Array(12).fill(false)), [boxes,setBoxes]=useState(Array(4).fill(0))
@@ -63,6 +63,29 @@ export default function PixblixGames(){
  },[opened,deck,selected,turn,players])
 
  useEffect(()=>{
+  if(selected!=='space'||!spacePlaying||spaceOver)return
+  const timer=window.setInterval(()=>{
+   setMeteors(old=>{
+    const moved=old.map(v=>v+3).filter(v=>v<18)
+    const next=Math.random()<0.58?[...moved,rand(3)]:moved
+    if(next.some(v=>v>=15&&v<18&&v%3===shipLane)){setSpaceOver(true);setSpacePlaying(false);setMessage('Meteor impact! Your final score: '+spaceScore)}
+    setSpaceScore(score=>score+old.filter(v=>v>=15).length)
+    return next
+   })
+  },520)
+  return()=>window.clearInterval(timer)
+ },[selected,spacePlaying,spaceOver,shipLane,spaceScore])
+ useEffect(()=>{
+  if(selected!=='space')return
+  const key=(event:KeyboardEvent)=>{
+   if(event.key==='ArrowLeft'){event.preventDefault();setShipLane(v=>Math.max(0,v-1))}
+   if(event.key==='ArrowRight'){event.preventDefault();setShipLane(v=>Math.min(2,v+1))}
+   if(event.key===' '&&!spacePlaying&&!spaceOver){event.preventDefault();setMeteors([]);setSpaceScore(0);setSpaceOver(false);setSpacePlaying(true);setMessage('Dodge the incoming meteor shower!')}
+  }
+  window.addEventListener('keydown',key)
+  return()=>window.removeEventListener('keydown',key)
+ },[selected,spacePlaying,spaceOver])
+ useEffect(()=>{
   if(selected!=='reaction'||reaction!=='waiting')return
   const t=window.setTimeout(()=>{setReactionStart(Date.now());setReaction('go');setMessage('GO! Tap now!')},1200+rand(2800))
   return()=>window.clearTimeout(t)
@@ -74,7 +97,7 @@ export default function PixblixGames(){
   setSelected(id);setPlayers(id==='tic'||id==='dots'||id==='reaction'||id==='rps'?2:2);setTurn(0);setScores(Array(6).fill(0));setRound(1);setMessage('Game started. Player 1 goes first.')
   setTic(Array(9).fill(''));setDeck(shuffle([...Array(6).keys(),...Array(6).keys()]));setOpened([]);setMatched([])
   setTarget(1+rand(50));setGuess('');setReaction('ready');setReactionMs(null);setRps([]);setRevealed(false)
-  setTiles(makeTiles());setSnake([43,44,45]);setFood(46);setSnakeOver(false)
+  setTiles(makeTiles());setShipLane(1);setMeteors([]);setSpaceScore(0);setSpaceOver(false);setSpacePlaying(false)
   setWord(words[rand(words.length)]);setAnswer('');setMath(makeQuestion());setMathInput('');setMathDone(Array(6).fill(false));setEdges(Array(12).fill(false));setBoxes(Array(4).fill(0))
  }
  function ticMove(i:number){
@@ -116,14 +139,7 @@ export default function PixblixGames(){
   if(empty.length)n[empty[rand(empty.length)]]=Math.random()<.9?2:4
   setTiles(n)
  }
- function moveSnake(d:'up'|'down'|'left'|'right'){
-  if(snakeOver)return
-  const h=snake[snake.length-1],r=Math.floor(h/10),c=h%10
-  const nh=d==='up'?h-10:d==='down'?h+10:d==='left'?h-1:h+1, nr=Math.floor(nh/10),nc=nh%10,eat=nh===food,body=eat?snake:snake.slice(1)
-  if(nh<0||nh>=100||Math.abs(nr-r)>1||Math.abs(nc-c)>1||body.includes(nh)){setSnakeOver(true);setMessage('Game over! Restart to play again.');return}
-  const n=[...body,nh];setSnake(n)
-  if(eat){award(0);const free=Array.from({length:100},(_,i)=>i).filter(i=>!n.includes(i));setFood(free.length?free[rand(free.length)]:-1);setMessage('Food collected!')}
- }
+ function startSpace(){setShipLane(1);setMeteors([]);setSpaceScore(0);setSpaceOver(false);setSpacePlaying(true);setMessage('Dodge the incoming meteor shower!')}
  function submitWord(){if(answer.trim().toUpperCase()===word){award(0,2);setWord(words[rand(words.length)]);setMessage('Correct! +2 points. New word loaded.')}else setMessage('Try again!');setAnswer('')}
  function submitMath(){
   if(mathDone[turn])return
@@ -160,7 +176,7 @@ export default function PixblixGames(){
     {selected==='guess'&&<><p className="game-help">Secret number: 1 to 50. A correct guess earns 3 points.</p><div className="game-input-row"><input aria-label="Your guess" type="number" min="1" max="50" value={guess} onChange={e=>setGuess(e.target.value)} placeholder="Enter 1–50" onKeyDown={e=>e.key==='Enter'&&submitGuess()}/><button onClick={submitGuess}>Guess</button></div></>}
     {selected==='rps'&&<><p className="game-help">{revealed?'Round revealed.':'Player '+(rps.length+1)+' of '+players+': choose privately, then pass the phone.'}</p>{!revealed?<div className="choice-row"><button onClick={()=>chooseRps('rock')}>✊ Rock</button><button onClick={()=>chooseRps('paper')}>✋ Paper</button><button onClick={()=>chooseRps('scissors')}>✌️ Scissors</button></div>:<><div className="rps-results">{rps.map((v,i)=><div key={i}><span>Player {i+1}</span><strong>{v==='rock'?'✊':v==='paper'?'✋':'✌️'}</strong><small>{v}</small></div>)}</div><div className="choice-row"><button onClick={()=>{setRps([]);setRevealed(false);setRound(v=>v+1);setMessage('Player 1: make a secret choice.')}}>Next round</button></div></>}</>}
     {selected==='2048'&&<><div className="tile-board">{tiles.map((v,i)=><div key={i} className={v?'tile-value':''}>{v||''}</div>)}</div><div className="choice-row">{['up','down','left','right'].map(d=><button key={d} disabled={tileWon||tileOver} onClick={()=>move2048(d)}>{d==='up'?'⬆️':d==='down'?'⬇️':d==='left'?'⬅️':'➡️'} {d}</button>)}</div><p className="game-help">{tileWon?'You reached 2048!':tileOver?'No moves left. Restart to play again.':'Use arrow buttons to merge equal tiles.'}</p></>}
-    {selected==='snake'&&<><div className="snake-board">{Array.from({length:100},(_,i)=><span key={i} className={(snake.includes(i)?'snake-cell ':'')+(food===i?'food-cell':'')}>{food===i?'●':''}</span>)}</div><div className="snake-controls"><button onClick={()=>moveSnake('up')}>⬆️</button><div><button onClick={()=>moveSnake('left')}>⬅️</button><button onClick={()=>moveSnake('down')}>⬇️</button><button onClick={()=>moveSnake('right')}>➡️</button></div></div><p className="game-help">Score: {scores[0]}. {snakeOver?'Game over.':'Avoid walls and your tail.'}</p></>}
+    {selected==='space'&&<><div className="space-hud"><span>GALAXY RUN</span><strong>✦ {spaceScore}</strong><span>LEVEL 01</span></div><div className="space-arena"><div className="space-stars"/>{Array.from({length:18},(_,i)=><div key={i} className={'space-cell '+(meteors.includes(i)?'meteor-cell':'')+(i===15+shipLane?' ship-cell':'')}>{meteors.includes(i)?'☄️':i===15+shipLane?'🚀':''}</div>)}</div><div className="space-controls"><button aria-label="Move left" onClick={()=>setShipLane(v=>Math.max(0,v-1))}>◀</button><button className="launch-button" onClick={startSpace} disabled={spacePlaying&&!spaceOver}>{spacePlaying?'MISSION ACTIVE':spaceOver?'PLAY AGAIN':'START MISSION'}</button><button aria-label="Move right" onClick={()=>setShipLane(v=>Math.min(2,v+1))}>▶</button></div><p className="game-help">Use ◀ ▶ or keyboard arrow keys to dodge meteors. {spaceOver?'Mission ended. Try again!':'Stay in the safe lane and survive.'}</p></>}
     {selected==='word'&&<><p className="scrambled-word">{scrambled}</p><div className="game-input-row"><input aria-label="Unscrambled word" value={answer} onChange={e=>setAnswer(e.target.value)} placeholder="Type the word" onKeyDown={e=>e.key==='Enter'&&submitWord()}/><button onClick={submitWord}>Check</button></div><p className="game-help">Each correct word earns 2 points.</p></>}
     {selected==='math'&&<><div className="math-card"><strong>{math.a} + {math.b} = ?</strong><div className="game-input-row"><input aria-label="Math answer" type="number" value={mathInput} onChange={e=>setMathInput(e.target.value)} placeholder="Your answer" disabled={mathDone[turn]} onKeyDown={e=>e.key==='Enter'&&submitMath()}/><button disabled={mathDone[turn]} onClick={submitMath}>Submit</button></div></div><p className="game-help">{mathDone.slice(0,players).filter(Boolean).length} / {players} players answered.</p>{mathDone.slice(0,players).every(Boolean)&&<div className="choice-row"><button onClick={nextMath}>Next round</button></div>}</>}
     {selected==='dots'&&<div className="dots-game"><div className="dots-board">{Array.from({length:3},(_,r)=><div className="dots-row" key={r}>{Array.from({length:3},(_,c)=><span className="dot" key={c}/>)}</div>)}</div><div className="edge-controls">{edges.map((used,i)=><button key={i} disabled={used} className={used?'edge-used':''} onClick={()=>drawEdge(i)}>{used?'✓':'Edge '+(i+1)}</button>)}</div><div className="box-legend">{boxes.map((v,i)=><span key={i}>Box {i+1}: {v?'P'+v:'Open'}</span>)}</div></div>}
