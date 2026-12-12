@@ -94,7 +94,7 @@ export default function PixblixGames(){
  }
  function reactionTap(){
   if(reaction==='waiting'){setReaction('ready');setMessage('False start! Restart the round and wait for GO.');return}
-  if(reaction==='go'){const ms=Date.now()-reactionStart;setReactionMs(ms);award(turn,Math.max(1,Math.round(1000/Math.max(ms,100))));setReaction('done');setMessage('Player '+(turn+1)+': '+ms+' ms. Pass to the next player.')}
+  if(reaction==='go'){const ms=Date.now()-reactionStart;setReactionMs(ms);award(turn,Math.max(1,Math.round(1000/Math.max(ms,100))));setReaction('done');setTurn(v=>(v+1)%players);setMessage('Player '+(turn+1)+': '+ms+' ms. Pass to the next player.')}
  }
  function startReaction(){setReaction('waiting');setReactionMs(null);setMessage('Wait for the GO signal. Do not tap early!')}
  function chooseRps(choice:Choice){
