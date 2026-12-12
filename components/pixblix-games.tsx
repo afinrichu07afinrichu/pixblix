@@ -1,69 +1,171 @@
 'use client'
-
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 
 const games = [
-  { id:'tic', name:'Tic Tac Toe', players:'2 players', mode:'Turn-based strategy', emoji:'⭕', desc:'Classic 3×3 strategy.' },
-  { id:'memory', name:'Memory Match', players:'1–2 players', mode:'Memory challenge', emoji:'🧠', desc:'Find matching pairs.' },
-  { id:'reaction', name:'Reaction Arena', players:'2–6 players', mode:'6-player same phone', emoji:'⚡', desc:'Tap when the signal appears.' },
-  { id:'guess', name:'Number Guess', players:'1–6 players', mode:'Pass & play', emoji:'🔢', desc:'Take turns guessing the number.' },
-  { id:'rps', name:'Rock Paper Scissors', players:'2–6 players', mode:'6-player same phone', emoji:'✊', desc:'Tournament-style quick rounds.' },
-  { id:'2048', name:'2048', players:'1 player', mode:'Puzzle', emoji:'🔲', desc:'Combine tiles to reach 2048.' },
-  { id:'snake', name:'Snake', players:'1 player', mode:'Arcade', emoji:'🐍', desc:'Collect food and grow.' },
-  { id:'word', name:'Word Scramble', players:'1 player', mode:'Word puzzle', emoji:'🔤', desc:'Unscramble the hidden word.' },
-  { id:'math', name:'Math Sprint', players:'1–6 players', mode:'6-player same phone', emoji:'➗', desc:'Fast mental-math rounds.' },
-  { id:'dots', name:'Dots & Boxes', players:'2 players', mode:'Turn-based strategy', emoji:'▦', desc:'Claim boxes by drawing edges.' },
+ {id:'tic',name:'Tic Tac Toe',emoji:'⭕',desc:'Get three marks in a row.',players:'2'},
+ {id:'memory',name:'Memory Match',emoji:'🧠',desc:'Find matching pairs and earn points.',players:'1–6'},
+ {id:'reaction',name:'Reaction Arena',emoji:'⚡',desc:'Wait for GO, then tap quickly.',players:'2–6'},
+ {id:'guess',name:'Number Guess',emoji:'🔢',desc:'Take turns finding the secret number.',players:'1–6'},
+ {id:'rps',name:'Rock Paper Scissors',emoji:'✊',desc:'Secret choices and a group reveal.',players:'2–6'},
+ {id:'2048',name:'2048',emoji:'🔲',desc:'Slide and merge matching tiles.',players:'1'},
+ {id:'snake',name:'Snake',emoji:'🐍',desc:'Collect food without hitting yourself or a wall.',players:'1'},
+ {id:'word',name:'Word Scramble',emoji:'🔤',desc:'Unscramble the hidden word.',players:'1'},
+ {id:'math',name:'Math Sprint',emoji:'➗',desc:'Solve a question each and compare scores.',players:'1–6'},
+ {id:'dots',name:'Dots & Boxes',emoji:'▦',desc:'Draw edges and complete boxes.',players:'2'}
 ] as const
-
-const words = ['PLANET','PIXELS','GARDEN','ROCKET','PUZZLE','ORANGE']
-const shuffle = (s:string) => s.split('').sort(()=>Math.random()-.5).join('')
+type GameId = typeof games[number]['id']
+type Choice = 'rock'|'paper'|'scissors'
+const words = ['PLANET','PIXELS','GARDEN','ROCKET','PUZZLE','ORANGE','RAINBOW','JOURNEY','LIBRARY','MOUNTAIN']
+const icons = ['🍎','🚀','⭐','🎲','🌙','🎧']
 const rand = (n:number) => Math.floor(Math.random()*n)
+const shuffle = <T,>(a:T[]) => [...a].sort(()=>Math.random()-.5)
+const makeTiles = () => { const a=Array(16).fill(0); a[rand(16)]=2; return a }
+const makeQuestion = () => { const a=2+rand(19), b=2+rand(15); return {a,b,answer:a+b} }
+function slide(source:number[], direction:string) {
+ const out=Array(16).fill(0); let changed=false
+ for(let line=0;line<4;line++){
+  const ids=Array.from({length:4},(_,i)=>direction==='left'?line*4+i:direction==='right'?line*4+3-i:direction==='up'?i*4+line:(3-i)*4+line)
+  const vals=ids.map(i=>source[i]).filter(Boolean), merged:number[]=[]
+  for(let i=0;i<vals.length;i++){if(vals[i]===vals[i+1]){merged.push(vals[i]*2);i++}else merged.push(vals[i])}
+  while(merged.length<4)merged.push(0)
+  ids.forEach((id,i)=>{out[id]=merged[i];if(out[id]!==source[id])changed=true})
+ }
+ return {tiles:out,changed}
+}
 
-export default function PixblixGames() {
-  const [selected,setSelected]=useState<string|null>(null)
-  const [players,setPlayers]=useState(2)
-  const [scores,setScores]=useState<number[]>([0,0,0,0,0,0])
-  const [turn,setTurn]=useState(0)
-  const [message,setMessage]=useState('Choose a game to begin.')
-  const [board,setBoard]=useState<string[]>(Array(9).fill(''))
-  const [memory,setMemory]=useState<number[]>([])
-  const [matched,setMatched]=useState<number[]>([])
-  const [target,setTarget]=useState(1+rand(20))
-  const [guess,setGuess]=useState('')
-  const [word,setWord]=useState(words[rand(words.length)])
-  const [answer,setAnswer]=useState('')
-  const [tiles,setTiles]=useState<number[]>([2,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0])
-  const [snake,setSnake]=useState([33,34,35])
-  const [reaction,setReaction]=useState(false)
-  const [boxes,setBoxes]=useState<number[]>(Array(9).fill(0))
-  const [edgeCount,setEdgeCount]=useState(0)
+export default function PixblixGames(){
+ const [selected,setSelected]=useState<GameId|null>(null), [players,setPlayers]=useState(2), [turn,setTurn]=useState(0), [scores,setScores]=useState(Array(6).fill(0)), [round,setRound]=useState(1), [message,setMessage]=useState('Choose a game to begin.')
+ const [tic,setTic]=useState(Array(9).fill(''))
+ const [deck,setDeck]=useState(shuffle([...Array(6).keys(),...Array(6).keys()])), [opened,setOpened]=useState<number[]>([]), [matched,setMatched]=useState<number[]>([])
+ const [target,setTarget]=useState(1+rand(50)), [guess,setGuess]=useState('')
+ const [reaction,setReaction]=useState('ready'), [reactionStart,setReactionStart]=useState(0), [reactionMs,setReactionMs]=useState<number|null>(null)
+ const [rps,setRps]=useState<Choice[]>([]), [revealed,setRevealed]=useState(false)
+ const [tiles,setTiles]=useState(makeTiles())
+ const [snake,setSnake]=useState([43,44,45]), [food,setFood]=useState(46), [snakeOver,setSnakeOver]=useState(false)
+ const [word,setWord]=useState(words[rand(words.length)]), [answer,setAnswer]=useState('')
+ const [math,setMath]=useState(makeQuestion()), [mathInput,setMathInput]=useState(''), [mathDone,setMathDone]=useState(Array(6).fill(false))
+ const [edges,setEdges]=useState(Array(12).fill(false)), [boxes,setBoxes]=useState(Array(4).fill(0))
+ const current=games.find(g=>g.id===selected)
+ const memoryDone=matched.length===12
+ const scrambled=useMemo(()=>{const a=word.split('');for(let i=a.length-1;i>0;i--){const j=rand(i+1);[a[i],a[j]]=[a[j],a[i]]}if(a.join('')===word)a.reverse();return a.join(' ')},[word])
+ const tileWon=tiles.some(v=>v>=2048), tileOver=!tiles.includes(0)&&!['left','right','up','down'].some(d=>slide(tiles,d).changed)
 
-  const current = games.find(g=>g.id===selected)
-  const pairCards=useMemo(()=>{const vals=[1,2,3,4,5,6,1,2,3,4,5,6];return vals.sort(()=>Math.random()-.5)},[selected])
-  function start(id:string) {
-    setSelected(id);setTurn(0);setScores([0,0,0,0,0,0]);setMessage('Game started — Player 1 goes first.')
-    setBoard(Array(9).fill(''));setMemory([]);setMatched([]);setTarget(1+rand(20));setGuess('');setWord(words[rand(words.length)]);setAnswer('')
-    setTiles([2,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]);setSnake([33,34,35]);setBoxes(Array(9).fill(0));setEdgeCount(0);setReaction(false)
+ useEffect(()=>{
+  if(selected!=='memory'||opened.length!==2)return
+  const [a,b]=opened
+  if(deck[a]===deck[b]){
+   setMatched(old=>[...old,a,b]);setScores(old=>old.map((v,i)=>i===turn?v+1:v));setMessage('Match! One point and another turn.')
+   const t=window.setTimeout(()=>setOpened([]),500);return()=>window.clearTimeout(t)
   }
-  function award(player:number,points=1){setScores(old=>old.map((s,i)=>i===player?s+points:s))}
-  function nextTurn(){setTurn(t=>(t+1)%players)}
-  function ticMove(i:number){if(board[i]||board.every(Boolean))return;const next=[...board];next[i]=turn%2===0?'X':'O';setBoard(next);const wins=[[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];if(wins.some(line=>line.every(k=>next[k]===next[line[0]]))){award(turn);setMessage(`Player ${turn+1} wins this round!`)}else if(next.every(Boolean)){setMessage('Draw! Start a new round.')}else{nextTurn();setMessage(`Player ${(turn+1)%2+1}'s turn.`)}}
-  function memoryTap(i:number){if(matched.includes(i)||memory.includes(i)||memory.length===2)return;const next=[...memory,i];setMemory(next);if(next.length===2){if(pairCards[next[0]]===pairCards[next[1]]){setMatched(m=>[...m,...next]);award(turn);setMessage('Match found! Same player goes again.')}else{setMessage('Not a match. Next player.');setTimeout(()=>{setMemory([]);nextTurn()},700)}if(pairCards[next[0]]===pairCards[next[1]])setTimeout(()=>setMemory([]),500)}}
-  function addTile(){const empty=tiles.map((v,i)=>v===0?i:-1).filter(i=>i>=0);if(!empty.length)return;const next=[...tiles];next[empty[rand(empty.length)]]=Math.random()<.85?2:4;setTiles(next)}
-  function move2048(dir:string){let rows=Array.from({length:4},(_,r)=>tiles.slice(r*4,r*4+4));if(dir==='up'||dir==='down')rows=Array.from({length:4},(_,r)=>Array.from({length:4},(_,c)=>tiles[c*4+r]));const transformed=rows.map(row=>{let a=dir==='right'||dir==='down'?[...row].reverse():[...row];a=a.filter(Boolean);for(let i=0;i<a.length-1;i++)if(a[i]===a[i+1]){a[i]*=2;a.splice(i+1,1)}while(a.length<4)a.push(0);return dir==='right'||dir==='down'?a.reverse():a});let out=transformed;if(dir==='up'||dir==='down')out=Array.from({length:4},(_,r)=>Array.from({length:4},(_,c)=>transformed[c][r]));setTiles(out.flat());setTimeout(()=>setTiles(old=>{const e=old.map((v,i)=>v===0?i:-1).filter(i=>i>=0);if(!e.length)return old;const n=[...old];n[e[rand(e.length)]]=2;return n}),0)}
-  function play(){if(!selected)return;if(selected==='tic'){ticMove(0);return}if(selected==='guess'){const n=Number(guess);if(!n||n<1||n>20){setMessage('Enter a number from 1 to 20.');return}if(n===target){award(turn,3);setMessage(`Player ${turn+1} guessed it! New number ready.`);setTarget(1+rand(20))}else{setMessage(n<target?'Too low — next player.':'Too high — next player.');nextTurn()}setGuess('');return}if(selected==='word'){if(answer.trim().toUpperCase()===word){award(0,2);setMessage('Correct! New word loaded.');setWord(words[rand(words.length)])}else setMessage('Try again!');setAnswer('');return}}
-  return <main className="app-shell games-page"><header className="site-header"><a className="nav-link" href="/">← Pixblix Home</a><strong>PIXBLIX GAMES</strong><a className="nav-link" href="/downloads">Downloads</a></header><section className="games-wrap"><p className="games-kicker">PLAY ANYTIME · OFFLINE READY</p><h1>Ultimate Games</h1><p className="games-lead">10 games designed to play inside Pixblix. Open this page once while online; the game area is cached for offline play.</p>
-    {!selected?<><div className="games-grid">{games.map((g,i)=><button className="game-card" key={g.id} onClick={()=>start(g.id)}><span className="game-emoji">{g.emoji}</span><span className="game-number">GAME {String(i+1).padStart(2,'0')}</span><strong>{g.name}</strong><small>{g.desc}</small><span className="game-mode">{g.mode}</span></button>)}</div><div className="game-info"><strong>6-player games:</strong> Reaction Arena, Rock Paper Scissors and Math Sprint support up to six players on one device. Use pass-and-play. Cross-device local Wi-Fi play requires a separate peer connection and is not enabled in this build.</div></>:<section className="game-stage"><button className="text-button" onClick={()=>setSelected(null)}>← All games</button><h2>{current?.emoji} {current?.name}</h2><p>{current?.desc}</p><div className="player-controls"><label>Players <select value={players} onChange={e=>{setPlayers(Number(e.target.value));setTurn(0)}}>{[1,2,3,4,5,6].map(n=><option key={n} value={n}>{n}</option>)}</select></label><span>Player {turn+1}'s turn</span></div><div className="score-row">{scores.slice(0,players).map((s,i)=><div key={i} className={turn===i?'score-active':''}>P{i+1}<strong>{s}</strong></div>)}</div><p className="game-message" aria-live="polite">{message}</p>
-    {selected==='tic'&&<div className="tic-board">{board.map((v,i)=><button key={i} onClick={()=>ticMove(i)}>{v}</button>)}</div>}
-    {selected==='memory'&&<div className="memory-board">{pairCards.map((v,i)=><button key={i} onClick={()=>memoryTap(i)}>{matched.includes(i)||memory.includes(i)?['','🍎','🚀','⭐','🎲','🌙','🎧'][v]:'?'}</button>)}</div>}
-    {selected==='reaction'&&<button className="big-game-button" onClick={()=>{if(!reaction){setReaction(true);setMessage('Signal! Tap again to score.')}else{award(turn);setReaction(false);nextTurn();setMessage('Point scored. Next player.')}}}>{reaction?'TAP NOW!':'WAIT… START SIGNAL'}</button>}
-    {selected==='guess'&&<div className="game-input-row"><input value={guess} onChange={e=>setGuess(e.target.value)} type="number" min="1" max="20" placeholder="1–20"/><button onClick={play}>Guess</button></div>}
-    {selected==='rps'&&<div className="choice-row">{['✊ Rock','✋ Paper','✌️ Scissors'].map((v,i)=><button key={v} onClick={()=>{award(turn);nextTurn();setMessage(`Player ${turn+1} played ${v}. Next turn!`)}}>{v}</button>)}</div>}
-    {selected==='2048'&&<><div className="tile-board">{tiles.map((v,i)=><div key={i}>{v||''}</div>)}</div><div className="choice-row">{['up','down','left','right'].map(d=><button key={d} onClick={()=>move2048(d)}>{d}</button>)}</div><p className="game-help">Use arrow buttons to slide and combine equal tiles.</p></>}
-    {selected==='snake'&&<><div className="snake-board">{Array.from({length:100},(_,i)=><span key={i} className={snake.includes(i)?'snake-cell':''}/>)}</div><div className="choice-row">{['⬆️','⬅️','⬇️','➡️'].map((d,i)=><button key={d} onClick={()=>{setSnake(old=>{const head=old[old.length-1];const next=head+(i===0?-10:i===1?-1:i===2?10:1);return [...old.slice(-5),Math.max(0,Math.min(99,next))]});award(0)}}>{d}</button>)}</div></>}
-    {selected==='word'&&<><p className="scrambled-word">{shuffle(word)}</p><div className="game-input-row"><input value={answer} onChange={e=>setAnswer(e.target.value)} placeholder="Your answer"/><button onClick={play}>Check</button></div></>}
-    {selected==='math'&&<div className="math-card"><strong>{7+turn*3} + {5+turn*2} = ?</strong><div className="choice-row">{[12+turn*5,13+turn*5,14+turn*5].map(n=><button key={n} onClick={()=>{if(n===12+turn*5){award(turn);setMessage('Correct!')}else setMessage('Try the next one.');nextTurn()}}>{n}</button>)}</div></div>}
-    {selected==='dots'&&<div className="dots-board">{boxes.map((v,i)=><button key={i} onClick={()=>{if(v)return;const n=[...boxes];n[i]=turn+1;setBoxes(n);setEdgeCount(c=>c+1);award(turn);nextTurn()}}>{v?'P'+v:'·'}</button>)}</div>}
-    <div className="choice-row"><button onClick={()=>start(selected)}>Restart</button><button onClick={()=>setSelected(null)}>Exit game</button></div></section>}
-    <p className="games-footnote">Progress and scores are kept for this session. Offline play depends on the game page being cached by your browser while online.</p></section></main>
+  setMessage('No match. Next player.')
+  const t=window.setTimeout(()=>{setOpened([]);setTurn(v=>(v+1)%players)},850);return()=>window.clearTimeout(t)
+ },[opened,deck,selected,turn,players])
+
+ useEffect(()=>{
+  if(selected!=='reaction'||reaction!=='waiting')return
+  const t=window.setTimeout(()=>{setReactionStart(Date.now());setReaction('go');setMessage('GO! Tap now!')},1200+rand(2800))
+  return()=>window.clearTimeout(t)
+ },[selected,reaction,round])
+
+ function award(p:number,n=1){setScores(old=>old.map((v,i)=>i===p?v+n:v))}
+ function next(count=players){setTurn(v=>(v+1)%count)}
+ function start(id:GameId){
+  setSelected(id);setTurn(0);setScores(Array(6).fill(0));setRound(1);setMessage('Game started. Player 1 goes first.')
+  setTic(Array(9).fill(''));setDeck(shuffle([...Array(6).keys(),...Array(6).keys()]));setOpened([]);setMatched([])
+  setTarget(1+rand(50));setGuess('');setReaction('ready');setReactionMs(null);setRps([]);setRevealed(false)
+  setTiles(makeTiles());setSnake([43,44,45]);setFood(46);setSnakeOver(false)
+  setWord(words[rand(words.length)]);setAnswer('');setMath(makeQuestion());setMathInput('');setMathDone(Array(6).fill(false));setEdges(Array(12).fill(false));setBoxes(Array(4).fill(0))
+ }
+ function ticMove(i:number){
+  if(tic[i]||tic.every(Boolean))return
+  const n=[...tic];n[i]=turn===0?'X':'O';setTic(n)
+  const wins=[[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]]
+  if(wins.some(line=>line.every(k=>n[k]===n[line[0]]))){award(turn);setMessage('Player '+(turn+1)+' wins! Restart for another round.')}
+  else if(n.every(Boolean))setMessage('Draw! Restart for another round.')
+  else{setTurn(v=>1-v);setMessage('Player '+(turn===0?2:1)+' turn.')}
+ }
+ function memoryTap(i:number){if(opened.length===2||opened.includes(i)||matched.includes(i))return;setOpened(v=>[...v,i])}
+ function submitGuess(){
+  const n=Number(guess);if(!Number.isInteger(n)||n<1||n>50){setMessage('Enter a whole number from 1 to 50.');return}
+  if(n===target){award(turn,3);setMessage('Player '+(turn+1)+' found it! New number ready.');setTarget(1+rand(50));setRound(v=>v+1)}
+  else{setMessage(n<target?'Too low. Next player.':'Too high. Next player.');next()}
+  setGuess('')
+ }
+ function reactionTap(){
+  if(reaction==='waiting'){setReaction('ready');setMessage('False start! Restart the round and wait for GO.');return}
+  if(reaction==='go'){const ms=Date.now()-reactionStart;setReactionMs(ms);award(turn,Math.max(1,Math.round(1000/Math.max(ms,100))));setReaction('done');setMessage('Player '+(turn+1)+': '+ms+' ms. Pass to the next player.')}
+ }
+ function startReaction(){setReaction('waiting');setReactionMs(null);setMessage('Wait for the GO signal. Do not tap early!')}
+ function chooseRps(choice:Choice){
+  if(revealed)return
+  const n=[...rps,choice];setRps(n)
+  if(n.length===players){
+   setRevealed(true);const unique=[...new Set(n)]
+   if(unique.length===1||unique.length===3)setMessage('Draw! Start another round.')
+   else{
+    const win:Choice=unique.includes('rock')&&unique.includes('scissors')?'rock':unique.includes('paper')&&unique.includes('rock')?'paper':'scissors'
+    const winners=n.map((v,i)=>v===win?i:-1).filter(i=>i>=0);winners.forEach(i=>award(i));setMessage('Player '+winners.map(i=>i+1).join(', ')+' win!')
+   }
+  }else setMessage('Choice saved. Pass the phone to Player '+(n.length+1)+'.')
+ }
+ function move2048(d:string){
+  if(tileWon||tileOver)return
+  const m=slide(tiles,d);if(!m.changed)return
+  const n=[...m.tiles],empty=n.map((v,i)=>v===0?i:-1).filter(i=>i>=0)
+  if(empty.length)n[empty[rand(empty.length)]]=Math.random()<.9?2:4
+  setTiles(n)
+ }
+ function moveSnake(d:'up'|'down'|'left'|'right'){
+  if(snakeOver)return
+  const h=snake[snake.length-1],r=Math.floor(h/10),c=h%10
+  const nh=d==='up'?h-10:d==='down'?h+10:d==='left'?h-1:h+1, nr=Math.floor(nh/10),nc=nh%10,eat=nh===food,body=eat?snake:snake.slice(1)
+  if(nh<0||nh>=100||Math.abs(nr-r)>1||Math.abs(nc-c)>1||body.includes(nh)){setSnakeOver(true);setMessage('Game over! Restart to play again.');return}
+  const n=[...body,nh];setSnake(n)
+  if(eat){award(0);const free=Array.from({length:100},(_,i)=>i).filter(i=>!n.includes(i));setFood(free.length?free[rand(free.length)]:-1);setMessage('Food collected!')}
+ }
+ function submitWord(){if(answer.trim().toUpperCase()===word){award(0,2);setWord(words[rand(words.length)]);setMessage('Correct! +2 points. New word loaded.')}else setMessage('Try again!');setAnswer('')}
+ function submitMath(){
+  if(mathDone[turn])return
+  if(Number(mathInput)===math.answer){award(turn);setMessage('Correct, Player '+(turn+1)+'!')}else setMessage('Answer: '+math.answer+'. Next player.')
+  const done=[...mathDone];done[turn]=true;setMathDone(done);setMathInput('')
+  if(done.slice(0,players).every(Boolean))setMessage('Everyone answered. Start the next round.')
+  else{let nextPlayer=(turn+1)%players;while(done[nextPlayer])nextPlayer=(nextPlayer+1)%players;setTurn(nextPlayer)}
+ }
+ function nextMath(){setMath(makeQuestion());setMathDone(Array(6).fill(false));setTurn(0);setRound(v=>v+1);setMessage('New round. Player 1 goes first.')}
+ function drawEdge(i:number){
+  if(edges[i])return
+  const e=[...edges];e[i]=true;const b=[...boxes],be=[[0,4,6,8],[1,5,6,9],[2,4,10,11],[3,5,10,11]]
+  let count=0;be.forEach((list,k)=>{if(!b[k]&&list.every(x=>e[x])){b[k]=turn+1;count++}})
+  setEdges(e);setBoxes(b)
+  if(count){award(turn,count);setMessage('Player '+(turn+1)+' completed '+count+' box(es) and goes again.')}
+  else{next(2);setMessage('Player '+(turn===0?2:1)+' turn.')}
+  if(b.every(Boolean)){const a=b.filter(v=>v===1).length,c=b.filter(v=>v===2).length;setMessage(a===c?'Draw!':'Player '+(a>c?1:2)+' wins '+Math.max(a,c)+'–'+Math.min(a,c)+'!')}
+ }
+
+ return <main className="app-shell games-page">
+  <header className="site-header"><a className="nav-link" href="/">← Pixblix Home</a><strong>PIXBLIX GAMES</strong><a className="nav-link" href="/downloads">Downloads</a></header>
+  <section className="games-wrap">
+   <p className="games-kicker">PLAY ANYTIME · OFFLINE READY</p><h1>Ultimate Games</h1>
+   <p className="games-lead">10 built-in games. No separate game downloads or external accounts needed. Open this page while online once so your browser can cache it for offline play.</p>
+   {!selected?<div className="games-grid">{games.map((g,i)=><button className="game-card" key={g.id} onClick={()=>start(g.id)}><span className="game-emoji">{g.emoji}</span><span className="game-number">GAME {String(i+1).padStart(2,'0')}</span><strong>{g.name}</strong><small>{g.desc}</small><span className="game-mode">{g.players} players</span></button>)}</div>:
+   <section className="game-stage">
+    <button className="text-button" onClick={()=>setSelected(null)}>← All games</button><h2>{current?.emoji} {current?.name}</h2><p>{current?.desc}</p>
+    <div className="player-controls"><label>Players <select value={players} onChange={e=>{setPlayers(Number(e.target.value));setTurn(0);setMathDone(Array(6).fill(false))}}>{[1,2,3,4,5,6].map(n=><option key={n} value={n}>{n}</option>)}</select></label><span>Round {round} · Player {turn+1}</span></div>
+    <div className="score-row">{scores.slice(0,selected==='tic'||selected==='dots'?2:players).map((v,i)=><div key={i} className={turn===i?'score-active':''}>P{i+1}<strong>{v}</strong></div>)}</div>
+    <p className="game-message" aria-live="polite">{message}</p>
+    {selected==='tic'&&<div className="tic-board">{tic.map((v,i)=><button key={i} disabled={!!v||tic.every(Boolean)} onClick={()=>ticMove(i)}>{v}</button>)}</div>}
+    {selected==='memory'&&<><div className="memory-board">{deck.map((v,i)=><button key={i} disabled={matched.includes(i)||opened.includes(i)||opened.length===2} onClick={()=>memoryTap(i)}>{matched.includes(i)||opened.includes(i)?icons[v]:'?'}</button>)}</div><p className="game-help">{matched.length/2} of 6 pairs found. Each match scores one point. {memoryDone?'All pairs found! Highest score wins.':''}</p></>}
+    {selected==='reaction'&&<><button className={'big-game-button reaction-'+reaction} onClick={reaction==='ready'||reaction==='done'?startReaction:reactionTap}>{reaction==='waiting'?'WAIT…':reaction==='go'?'GO! TAP NOW':reaction==='done'?'NEXT PLAYER':'START ROUND'}</button>{reactionMs!==null&&<p className="game-help">Reaction time: {reactionMs} ms</p>}<p className="game-help">2–6 players take turns. A false start resets the round.</p></>}
+    {selected==='guess'&&<><p className="game-help">Secret number: 1 to 50. A correct guess earns 3 points.</p><div className="game-input-row"><input aria-label="Your guess" type="number" min="1" max="50" value={guess} onChange={e=>setGuess(e.target.value)} placeholder="Enter 1–50" onKeyDown={e=>e.key==='Enter'&&submitGuess()}/><button onClick={submitGuess}>Guess</button></div></>}
+    {selected==='rps'&&<><p className="game-help">{revealed?'Round revealed.':'Player '+(rps.length+1)+' of '+players+': choose privately, then pass the phone.'}</p>{!revealed?<div className="choice-row"><button onClick={()=>chooseRps('rock')}>✊ Rock</button><button onClick={()=>chooseRps('paper')}>✋ Paper</button><button onClick={()=>chooseRps('scissors')}>✌️ Scissors</button></div>:<><div className="rps-results">{rps.map((v,i)=><div key={i}><span>Player {i+1}</span><strong>{v==='rock'?'✊':v==='paper'?'✋':'✌️'}</strong><small>{v}</small></div>)}</div><div className="choice-row"><button onClick={()=>{setRps([]);setRevealed(false);setRound(v=>v+1);setMessage('Player 1: make a secret choice.')}}>Next round</button></div></>}</>}
+    {selected==='2048'&&<><div className="tile-board">{tiles.map((v,i)=><div key={i} className={v?'tile-value':''}>{v||''}</div>)}</div><div className="choice-row">{['up','down','left','right'].map(d=><button key={d} disabled={tileWon||tileOver} onClick={()=>move2048(d)}>{d==='up'?'⬆️':d==='down'?'⬇️':d==='left'?'⬅️':'➡️'} {d}</button>)}</div><p className="game-help">{tileWon?'You reached 2048!':tileOver?'No moves left. Restart to play again.':'Use arrow buttons to merge equal tiles.'}</p></>}
+    {selected==='snake'&&<><div className="snake-board">{Array.from({length:100},(_,i)=><span key={i} className={(snake.includes(i)?'snake-cell ':'')+(food===i?'food-cell':'')}>{food===i?'●':''}</span>)}</div><div className="snake-controls"><button onClick={()=>moveSnake('up')}>⬆️</button><div><button onClick={()=>moveSnake('left')}>⬅️</button><button onClick={()=>moveSnake('down')}>⬇️</button><button onClick={()=>moveSnake('right')}>➡️</button></div></div><p className="game-help">Score: {scores[0]}. {snakeOver?'Game over.':'Avoid walls and your tail.'}</p></>}
+    {selected==='word'&&<><p className="scrambled-word">{scrambled}</p><div className="game-input-row"><input aria-label="Unscrambled word" value={answer} onChange={e=>setAnswer(e.target.value)} placeholder="Type the word" onKeyDown={e=>e.key==='Enter'&&submitWord()}/><button onClick={submitWord}>Check</button></div><p className="game-help">Each correct word earns 2 points.</p></>}
+    {selected==='math'&&<><div className="math-card"><strong>{math.a} + {math.b} = ?</strong><div className="game-input-row"><input aria-label="Math answer" type="number" value={mathInput} onChange={e=>setMathInput(e.target.value)} placeholder="Your answer" disabled={mathDone[turn]} onKeyDown={e=>e.key==='Enter'&&submitMath()}/><button disabled={mathDone[turn]} onClick={submitMath}>Submit</button></div></div><p className="game-help">{mathDone.slice(0,players).filter(Boolean).length} / {players} players answered.</p>{mathDone.slice(0,players).every(Boolean)&&<div className="choice-row"><button onClick={nextMath}>Next round</button></div>}</>}
+    {selected==='dots'&&<div className="dots-game"><div className="dots-board">{Array.from({length:3},(_,r)=><div className="dots-row" key={r}>{Array.from({length:3},(_,c)=><span className="dot" key={c}/>)}</div>)}</div><div className="edge-controls">{edges.map((used,i)=><button key={i} disabled={used} className={used?'edge-used':''} onClick={()=>drawEdge(i)}>{used?'✓':'Edge '+(i+1)}</button>)}</div><div className="box-legend">{boxes.map((v,i)=><span key={i}>Box {i+1}: {v?'P'+v:'Open'}</span>)}</div></div>}
+    <div className="choice-row"><button onClick={()=>selected&&start(selected)}>Restart</button><button onClick={()=>setSelected(null)}>Exit game</button></div>
+   </section>}
+   <p className="games-footnote">Games run inside Pixblix with no external game downloads. Offline access is available after this page and its assets have been cached while online. The three 6-player games use pass-and-play on one device, not online matchmaking.</p>
+  </section>
+ </main>
 }
