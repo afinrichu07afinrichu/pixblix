@@ -46,6 +46,7 @@ export default function PixblixGames(){
  const [math,setMath]=useState(makeQuestion()), [mathInput,setMathInput]=useState(''), [mathDone,setMathDone]=useState(Array(6).fill(false))
  const [edges,setEdges]=useState(Array(12).fill(false)), [boxes,setBoxes]=useState(Array(4).fill(0))
  const current=games.find(g=>g.id===selected)
+ const playerOptions=selected==='tic'||selected==='dots'?[2]:selected==='reaction'||selected==='rps'?[2,3,4,5,6]:[1,2,3,4,5,6]
  const memoryDone=matched.length===12
  const scrambled=useMemo(()=>{const a=word.split('');for(let i=a.length-1;i>0;i--){const j=rand(i+1);[a[i],a[j]]=[a[j],a[i]]}if(a.join('')===word)a.reverse();return a.join(' ')},[word])
  const tileWon=tiles.some(v=>v>=2048), tileOver=!tiles.includes(0)&&!['left','right','up','down'].some(d=>slide(tiles,d).changed)
@@ -70,7 +71,7 @@ export default function PixblixGames(){
  function award(p:number,n=1){setScores(old=>old.map((v,i)=>i===p?v+n:v))}
  function next(count=players){setTurn(v=>(v+1)%count)}
  function start(id:GameId){
-  setSelected(id);setTurn(0);setScores(Array(6).fill(0));setRound(1);setMessage('Game started. Player 1 goes first.')
+  setSelected(id);setPlayers(id==='tic'||id==='dots'||id==='reaction'||id==='rps'?2:2);setTurn(0);setScores(Array(6).fill(0));setRound(1);setMessage('Game started. Player 1 goes first.')
   setTic(Array(9).fill(''));setDeck(shuffle([...Array(6).keys(),...Array(6).keys()]));setOpened([]);setMatched([])
   setTarget(1+rand(50));setGuess('');setReaction('ready');setReactionMs(null);setRps([]);setRevealed(false)
   setTiles(makeTiles());setSnake([43,44,45]);setFood(46);setSnakeOver(false)
@@ -134,7 +135,7 @@ export default function PixblixGames(){
  function nextMath(){setMath(makeQuestion());setMathDone(Array(6).fill(false));setTurn(0);setRound(v=>v+1);setMessage('New round. Player 1 goes first.')}
  function drawEdge(i:number){
   if(edges[i])return
-  const e=[...edges];e[i]=true;const b=[...boxes],be=[[0,4,6,8],[1,5,6,9],[2,4,10,11],[3,5,10,11]]
+  const e=[...edges];e[i]=true;const b=[...boxes],be=[[0,2,6,8],[1,3,8,10],[2,4,7,9],[3,5,9,11]]
   let count=0;be.forEach((list,k)=>{if(!b[k]&&list.every(x=>e[x])){b[k]=turn+1;count++}})
   setEdges(e);setBoxes(b)
   if(count){award(turn,count);setMessage('Player '+(turn+1)+' completed '+count+' box(es) and goes again.')}
@@ -150,7 +151,7 @@ export default function PixblixGames(){
    {!selected?<div className="games-grid">{games.map((g,i)=><button className="game-card" key={g.id} onClick={()=>start(g.id)}><span className="game-emoji">{g.emoji}</span><span className="game-number">GAME {String(i+1).padStart(2,'0')}</span><strong>{g.name}</strong><small>{g.desc}</small><span className="game-mode">{g.players} players</span></button>)}</div>:
    <section className="game-stage">
     <button className="text-button" onClick={()=>setSelected(null)}>← All games</button><h2>{current?.emoji} {current?.name}</h2><p>{current?.desc}</p>
-    <div className="player-controls"><label>Players <select value={players} onChange={e=>{setPlayers(Number(e.target.value));setTurn(0);setMathDone(Array(6).fill(false))}}>{[1,2,3,4,5,6].map(n=><option key={n} value={n}>{n}</option>)}</select></label><span>Round {round} · Player {turn+1}</span></div>
+    <div className="player-controls"><label>Players <select value={players} onChange={e=>{setPlayers(Number(e.target.value));setTurn(0);setMathDone(Array(6).fill(false))}}>{playerOptions.map(n=><option key={n} value={n}>{n}</option>)}</select></label><span>Round {round} · Player {turn+1}</span></div>
     <div className="score-row">{scores.slice(0,selected==='tic'||selected==='dots'?2:players).map((v,i)=><div key={i} className={turn===i?'score-active':''}>P{i+1}<strong>{v}</strong></div>)}</div>
     <p className="game-message" aria-live="polite">{message}</p>
     {selected==='tic'&&<div className="tic-board">{tic.map((v,i)=><button key={i} disabled={!!v||tic.every(Boolean)} onClick={()=>ticMove(i)}>{v}</button>)}</div>}
