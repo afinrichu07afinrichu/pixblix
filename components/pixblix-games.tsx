@@ -5,12 +5,12 @@ const games = [
  {id:'tic',name:'Tic Tac Toe',emoji:'⭕',desc:'Get three marks in a row.',players:'2'},
  {id:'memory',name:'Memory Match',emoji:'🧠',desc:'Find matching pairs and earn points.',players:'1–6'},
  {id:'reaction',name:'Reaction Arena',emoji:'⚡',desc:'Wait for GO, then tap quickly.',players:'2–6'},
- {id:'guess',name:'Number Guess',emoji:'🔢',desc:'Take turns finding the secret number.',players:'1–6'},
+ {id:'guess',name:'Number Guess',emoji:'🔢',desc:'Find the secret number with smart clues.',players:'1'},
  {id:'rps',name:'Rock Paper Scissors',emoji:'✊',desc:'Secret choices and a group reveal.',players:'2–6'},
  {id:'2048',name:'2048',emoji:'🔲',desc:'Slide and merge matching tiles.',players:'1'},
  {id:'space',name:'Galaxy Defender',emoji:'🚀',desc:'Dodge meteor showers in a neon space arcade.',players:'1'},
  {id:'word',name:'Word Scramble',emoji:'🔤',desc:'Unscramble the hidden word.',players:'1'},
- {id:'math',name:'Math Sprint',emoji:'➗',desc:'Solve a question each and compare scores.',players:'1–6'},
+ {id:'math',name:'Math Sprint',emoji:'➗',desc:'Solve quick number challenges.',players:'1'},
  {id:'dots',name:'Dots & Boxes',emoji:'▦',desc:'Draw edges and complete boxes.',players:'2'}
 ] as const
 type GameId = typeof games[number]['id']
@@ -46,7 +46,7 @@ export default function PixblixGames(){
  const [math,setMath]=useState(makeQuestion()), [mathInput,setMathInput]=useState(''), [mathDone,setMathDone]=useState(Array(6).fill(false))
  const [edges,setEdges]=useState(Array(12).fill(false)), [boxes,setBoxes]=useState(Array(4).fill(0))
  const current=games.find(g=>g.id===selected)
- const playerOptions=selected==='tic'||selected==='dots'?[2]:selected==='reaction'||selected==='rps'?[2,3,4,5,6]:[1,2,3,4,5,6]
+ const playerOptions=selected==='tic'||selected==='dots'?[2]:selected==='reaction'||selected==='rps'?[2,3,4,5,6]:selected==='memory'?[1,2,3,4,5,6]:[1]
  const memoryDone=matched.length===12
  const scrambled=useMemo(()=>{const a=word.split('');for(let i=a.length-1;i>0;i--){const j=rand(i+1);[a[i],a[j]]=[a[j],a[i]]}if(a.join('')===word)a.reverse();return a.join(' ')},[word])
  const tileWon=tiles.some(v=>v>=2048), tileOver=!tiles.includes(0)&&!['left','right','up','down'].some(d=>slide(tiles,d).changed)
