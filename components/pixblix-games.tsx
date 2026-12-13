@@ -36,6 +36,7 @@ function slide(source:number[], direction:string) {
 export default function PixblixGames(){
  const [selected,setSelected]=useState<GameId|null>(null), [players,setPlayers]=useState(2), [turn,setTurn]=useState(0), [scores,setScores]=useState(Array(6).fill(0)), [round,setRound]=useState(1), [message,setMessage]=useState('Choose a game to begin.')
  const [tic,setTic]=useState(Array(9).fill(''))
+ const [ticFinished,setTicFinished]=useState(false)
  const [deck,setDeck]=useState(shuffle([...Array(6).keys(),...Array(6).keys()])), [opened,setOpened]=useState<number[]>([]), [matched,setMatched]=useState<number[]>([])
  const [target,setTarget]=useState(1+rand(50)), [guess,setGuess]=useState('')
  const [reaction,setReaction]=useState('ready'), [reactionStart,setReactionStart]=useState(0), [reactionMs,setReactionMs]=useState<number|null>(null)
@@ -94,18 +95,18 @@ export default function PixblixGames(){
  function award(p:number,n=1){setScores(old=>old.map((v,i)=>i===p?v+n:v))}
  function next(count=players){setTurn(v=>(v+1)%count)}
  function start(id:GameId){
-  setSelected(id);setPlayers(id==='tic'||id==='dots'||id==='reaction'||id==='rps'?2:2);setTurn(0);setScores(Array(6).fill(0));setRound(1);setMessage('Game started. Player 1 goes first.')
-  setTic(Array(9).fill(''));setDeck(shuffle([...Array(6).keys(),...Array(6).keys()]));setOpened([]);setMatched([])
+  setSelected(id);setPlayers(id==='memory'||id==='reaction'||id==='rps'||id==='tic'||id==='dots'?2:1);setTurn(0);setScores(Array(6).fill(0));setRound(1);setMessage('Game started. Player 1 goes first.')
+  setTic(Array(9).fill(''));setTicFinished(false);setDeck(shuffle([...Array(6).keys(),...Array(6).keys()]));setOpened([]);setMatched([])
   setTarget(1+rand(50));setGuess('');setReaction('ready');setReactionMs(null);setRps([]);setRevealed(false)
   setTiles(makeTiles());setShipLane(1);setMeteors([]);setSpaceScore(0);setSpaceOver(false);setSpacePlaying(false)
   setWord(words[rand(words.length)]);setAnswer('');setMath(makeQuestion());setMathInput('');setMathDone(Array(6).fill(false));setEdges(Array(12).fill(false));setBoxes(Array(4).fill(0))
  }
  function ticMove(i:number){
-  if(tic[i]||tic.every(Boolean))return
+  if(ticFinished||tic[i]||tic.every(Boolean))return
   const n=[...tic];n[i]=turn===0?'X':'O';setTic(n)
   const wins=[[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]]
-  if(wins.some(line=>line.every(k=>n[k]===n[line[0]]))){award(turn);setMessage('Player '+(turn+1)+' wins! Restart for another round.')}
-  else if(n.every(Boolean))setMessage('Draw! Restart for another round.')
+  if(wins.some(line=>line.every(k=>n[k]===n[line[0]]))){setTicFinished(true);award(turn);setMessage('Player '+(turn+1)+' wins! Restart for another round.')}
+  else if(n.every(Boolean)){setTicFinished(true);setMessage('Draw! Restart for another round.')}
   else{setTurn(v=>1-v);setMessage('Player '+(turn===0?2:1)+' turn.')}
  }
  function memoryTap(i:number){if(opened.length===2||opened.includes(i)||matched.includes(i))return;setOpened(v=>[...v,i])}
@@ -151,7 +152,7 @@ export default function PixblixGames(){
  function nextMath(){setMath(makeQuestion());setMathDone(Array(6).fill(false));setTurn(0);setRound(v=>v+1);setMessage('New round. Player 1 goes first.')}
  function drawEdge(i:number){
   if(edges[i])return
-  const e=[...edges];e[i]=true;const b=[...boxes],be=[[0,2,6,8],[1,3,8,10],[2,4,7,9],[3,5,9,11]]
+  const e=[...edges];e[i]=true;const b=[...boxes],be=[[0,2,6,7],[1,3,7,8],[2,4,9,10],[3,5,10,11]]
   let count=0;be.forEach((list,k)=>{if(!b[k]&&list.every(x=>e[x])){b[k]=turn+1;count++}})
   setEdges(e);setBoxes(b)
   if(count){award(turn,count);setMessage('Player '+(turn+1)+' completed '+count+' box(es) and goes again.')}
@@ -170,7 +171,7 @@ export default function PixblixGames(){
     <div className="player-controls"><label>Players <select value={players} onChange={e=>{setPlayers(Number(e.target.value));setTurn(0);setMathDone(Array(6).fill(false))}}>{playerOptions.map(n=><option key={n} value={n}>{n}</option>)}</select></label><span>Round {round} · Player {turn+1}</span></div>
     <div className="score-row">{scores.slice(0,selected==='tic'||selected==='dots'?2:players).map((v,i)=><div key={i} className={turn===i?'score-active':''}>P{i+1}<strong>{v}</strong></div>)}</div>
     <p className="game-message" aria-live="polite">{message}</p>
-    {selected==='tic'&&<div className="tic-board">{tic.map((v,i)=><button key={i} disabled={!!v||tic.every(Boolean)} onClick={()=>ticMove(i)}>{v}</button>)}</div>}
+    {selected==='tic'&&<div className="tic-board">{tic.map((v,i)=><button key={i} disabled={ticFinished||!!v||tic.every(Boolean)} onClick={()=>ticMove(i)}>{v}</button>)}</div>}
     {selected==='memory'&&<><div className="memory-board">{deck.map((v,i)=><button key={i} disabled={matched.includes(i)||opened.includes(i)||opened.length===2} onClick={()=>memoryTap(i)}>{matched.includes(i)||opened.includes(i)?icons[v]:'?'}</button>)}</div><p className="game-help">{matched.length/2} of 6 pairs found. Each match scores one point. {memoryDone?'All pairs found! Highest score wins.':''}</p></>}
     {selected==='reaction'&&<><button className={'big-game-button reaction-'+reaction} onClick={reaction==='ready'||reaction==='done'?startReaction:reactionTap}>{reaction==='waiting'?'WAIT…':reaction==='go'?'GO! TAP NOW':reaction==='done'?'NEXT PLAYER':'START ROUND'}</button>{reactionMs!==null&&<p className="game-help">Reaction time: {reactionMs} ms</p>}<p className="game-help">2–6 players take turns. A false start resets the round.</p></>}
     {selected==='guess'&&<><p className="game-help">Secret number: 1 to 50. A correct guess earns 3 points.</p><div className="game-input-row"><input aria-label="Your guess" type="number" min="1" max="50" value={guess} onChange={e=>setGuess(e.target.value)} placeholder="Enter 1–50" onKeyDown={e=>e.key==='Enter'&&submitGuess()}/><button onClick={submitGuess}>Guess</button></div></>}
