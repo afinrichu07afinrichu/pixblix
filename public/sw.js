@@ -1,5 +1,5 @@
-const CACHE_NAME = 'pixblix-shell-v6'
-const APP_SHELL = ['/', '/games', '/downloads', '/manifest.json', '/icon.svg']
+const CACHE_NAME = 'pixblix-shell-v7'
+const APP_SHELL = ['/', '/games', '/downloads', '/manifest.json', '/icon.svg', '/icon-192.png', '/icon-512.png']
 
 self.addEventListener('install', (event) => {
   event.waitUntil((async () => {
