@@ -59,6 +59,7 @@ const rankResults = (items: SearchResult[], query: string) => {
   }
   return [...items].sort((a, b) => score(b) - score(a))
 }
+type NasaImageItem = { data?: Array<{ title?: string; description?: string; nasa_id?: string; date_created?: string }>; links?: Array<{ href?: string }> }
 const newsRss = (query: string) => {
   const url = new URL('https://news.google.com/rss/search')
   url.search = new URLSearchParams({ q: query || 'top news India OR world', hl: 'en-IN', gl: 'IN', ceid: 'IN:en' }).toString()
@@ -118,7 +119,7 @@ export async function GET(request: NextRequest) {
     archiveUrl.search = new URLSearchParams({ q: `(${query}) AND mediatype:image`, fl: 'identifier,title,description', rows: '12', page: String(Math.ceil(start / 12)), output: 'json' }).toString()
     const [commons, nasa, archive] = await Promise.all([
       json<{ query?: { pages?: Record<string, { title?: string; imageinfo?: Array<{ url?: string; thumburl?: string }> }> } }>(commonsUrl.toString()),
-      json<{ collection?: { items?: Array<{ data?: Array<{ title?: string; description?: string; nasa_id?: string; date_created?: string }>; links?: Array<{ href?: string }> }> } }>(nasaUrl.toString()),
+      json<{ collection?: { items?: NasaImageItem[] } | NasaImageItem[] }>(nasaUrl.toString()),
       json<{ response?: { docs?: Array<{ identifier?: string; title?: string; description?: string }> } }>(archiveUrl.toString()),
     ])
     const commonsResults = Object.values(commons?.query?.pages || {}).map((page) => {
@@ -126,7 +127,7 @@ export async function GET(request: NextRequest) {
       const full = safeLink(image?.url)
       return { title: (page.title || 'Wikimedia image').replace(/^File:/, ''), link: full || 'https://commons.wikimedia.org', displayLink: 'commons.wikimedia.org', snippet: 'Image from Wikimedia Commons. Check the original file page for its licence.', image: full, thumbnail: safeLink(image?.thumburl, full), source: 'Wikimedia Commons' }
     }).filter((item) => Boolean(item.image))
-    const nasaItems = Array.isArray(nasa?.collection) ? nasa.collection : Array.isArray(nasa?.collection?.items) ? nasa.collection.items : []
+    const nasaItems: NasaImageItem[] = Array.isArray(nasa?.collection) ? nasa.collection : Array.isArray(nasa?.collection?.items) ? nasa.collection.items : []
     const nasaResults = nasaItems.flatMap((entry) => {
       const data = entry.data?.[0]
       const image = entry.links?.find((link) => link.href)?.href
