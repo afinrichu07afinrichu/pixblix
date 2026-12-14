@@ -18,7 +18,7 @@ self.addEventListener('install', (event) => {
     // Cache the JS/CSS chunks referenced by the cached HTML so the app can hydrate offline.
     const assets = new Set()
     for (const html of pageHtml) {
-      const matches = html.matchAll(/(?:src|href)=["']([^"']*\\/_next\\/static\\/[^"']+)["']/g)
+      const matches = html.matchAll(/(?:src|href)=["']([^"']+)["']/g)
       for (const match of matches) {
         try {
           const asset = new URL(match[1], self.location.origin)
@@ -62,7 +62,7 @@ self.addEventListener('fetch', (event) => {
         return response
       } catch {
         const cache = await caches.open(CACHE_NAME)
-        const normalizedPath = url.pathname.length > 1 ? url.pathname.replace(/\\/$/, '') : url.pathname
+        const normalizedPath = url.pathname.length > 1 ? (url.pathname.endsWith('/') ? url.pathname.slice(0, -1) : url.pathname) : url.pathname
         return (await cache.match(request))
           || (await cache.match(url.pathname))
           || (await cache.match(normalizedPath))
