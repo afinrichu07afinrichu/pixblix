@@ -1,12 +1,36 @@
-const CACHE_NAME = 'pixblix-shell-v8'
-const APP_SHELL = ['/', '/games', '/downloads', '/manifest.json', '/icon.svg', '/icon-192.png', '/icon-512.png']
+const CACHE_NAME = 'pixblix-shell-v9'
+const CORE_ROUTES = ['/', '/games']
+const APP_SHELL = [...CORE_ROUTES, '/downloads', '/manifest.json', '/icon.svg', '/icon-192.png', '/icon-512.png']
 
 self.addEventListener('install', (event) => {
   event.waitUntil((async () => {
     const cache = await caches.open(CACHE_NAME)
-    // The games route is essential; optional shell assets must not abort SW installation.
-    await cache.addAll(['/', '/games'])
-    await Promise.allSettled(APP_SHELL.filter((path) => path !== '/' && path !== '/games').map((path) => cache.add(path)))
+    const pageHtml = []
+
+    // Core pages are mandatory: do not activate an offline shell without them.
+    for (const path of CORE_ROUTES) {
+      const response = await fetch(path, { cache: 'reload' })
+      if (!response.ok) throw new Error(`Could not precache ${path}: ${response.status}`)
+      await cache.put(path, response.clone())
+      pageHtml.push(await response.text())
+    }
+
+    // Cache the JS/CSS chunks referenced by the cached HTML so the app can hydrate offline.
+    const assets = new Set()
+    for (const html of pageHtml) {
+      const matches = html.matchAll(/(?:src|href)=["']([^"']*\\/_next\\/static\\/[^"']+)["']/g)
+      for (const match of matches) {
+        try {
+          const asset = new URL(match[1], self.location.origin)
+          if (asset.origin === self.location.origin && asset.pathname.startsWith('/_next/static/')) assets.add(asset.href)
+        } catch { /* Ignore malformed asset references. */ }
+      }
+    }
+
+    await Promise.allSettled([
+      ...[...assets].map((asset) => cache.add(asset)),
+      ...APP_SHELL.filter((path) => !CORE_ROUTES.includes(path)).map((path) => cache.add(path)),
+    ])
     await self.skipWaiting()
   })())
 })
@@ -37,9 +61,12 @@ self.addEventListener('fetch', (event) => {
         }
         return response
       } catch {
-        return (await caches.match(request))
-          || (await caches.match(url.pathname))
-          || (await caches.match('/'))
+        const cache = await caches.open(CACHE_NAME)
+        const normalizedPath = url.pathname.length > 1 ? url.pathname.replace(/\\/$/, '') : url.pathname
+        return (await cache.match(request))
+          || (await cache.match(url.pathname))
+          || (await cache.match(normalizedPath))
+          || (await cache.match('/'))
       }
     })())
     return
@@ -49,12 +76,16 @@ self.addEventListener('fetch', (event) => {
     event.respondWith((async () => {
       const cached = await caches.match(request)
       if (cached) return cached
-      const response = await fetch(request)
-      if (response.ok) {
-        const cache = await caches.open(CACHE_NAME)
-        await cache.put(request, response.clone())
+      try {
+        const response = await fetch(request)
+        if (response.ok) {
+          const cache = await caches.open(CACHE_NAME)
+          await cache.put(request, response.clone())
+        }
+        return response
+      } catch {
+        return Response.error()
       }
-      return response
     })())
     return
   }
