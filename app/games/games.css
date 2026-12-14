@@ -55,3 +55,17 @@
 @keyframes ship-float{0%,100%{transform:translateY(0)}50%{transform:translateY(-5px)}}
 @media(max-width:560px){.games-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.game-card{min-height:205px;padding:14px;border-radius:17px}.game-emoji{width:50px;height:50px;font-size:28px}.game-card strong{font-size:14px}.space-arena{aspect-ratio:3/4}.space-cell{border-radius:9px}}
 @media(prefers-reduced-motion:reduce){.game-card,.space-stars,.meteor-cell,.ship-cell{animation:none;transition:none}}
+
+
+/* Interactive 2x2 Dots & Boxes grid */
+.dots-board{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));grid-template-rows:repeat(5,minmax(0,1fr));gap:0;width:min(100%,360px);aspect-ratio:1;margin:22px auto;touch-action:manipulation}
+.dots-board .dot{width:13px;height:13px;justify-self:center;align-self:center;z-index:2}
+.dot-edge{display:grid;place-items:center;min-width:0;min-height:0;padding:0;border:0;border-radius:999px;background:rgba(95,150,210,.16);cursor:pointer}
+.dot-edge.horizontal{width:100%;height:11px;align-self:center}
+.dot-edge.vertical{width:11px;height:100%;justify-self:center;align-self:stretch}
+.dot-edge.edge-used{background:var(--cyan);box-shadow:0 0 12px rgba(70,220,255,.55);color:var(--cyan)}
+.dot-edge:disabled{opacity:1;cursor:default}
+.box-cell{display:grid;place-items:center;margin:4px;border:1px solid rgba(135,175,255,.12);border-radius:8px;background:rgba(20,35,70,.24);font-size:clamp(12px,3vw,19px);font-weight:850}
+.box-cell.box-player-one{background:rgba(35,210,220,.2);border-color:rgba(35,210,220,.55);color:#9df8ff}
+.box-cell.box-player-two{background:rgba(160,115,255,.2);border-color:rgba(160,115,255,.55);color:#d7c6ff}
+@media(max-width:420px){.dots-board{width:min(100%,320px)}}
