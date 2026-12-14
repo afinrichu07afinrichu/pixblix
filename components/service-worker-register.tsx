@@ -4,10 +4,30 @@ import { useEffect } from 'react'
 
 export default function ServiceWorkerRegister() {
   useEffect(() => {
-    if (process.env.NODE_ENV === 'production' && 'serviceWorker' in navigator) {
-      navigator.serviceWorker.register('/sw.js').catch((error) => {
+    if (!('serviceWorker' in navigator)) return
+
+    let disposed = false
+
+    const register = async () => {
+      try {
+        const registration = await navigator.serviceWorker.register('/sw.js', {
+          scope: '/',
+          updateViaCache: 'none',
+        })
+        if (!disposed) {
+          await registration.update().catch(() => undefined)
+        }
+      } catch (error) {
         console.error('Pixblix service worker registration failed:', error)
-      })
+      }
+    }
+
+    void register()
+    window.addEventListener('pageshow', register)
+
+    return () => {
+      disposed = true
+      window.removeEventListener('pageshow', register)
     }
   }, [])
 
