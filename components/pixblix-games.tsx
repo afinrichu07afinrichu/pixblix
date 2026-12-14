@@ -152,7 +152,7 @@ export default function PixblixGames(){
  function nextMath(){setMath(makeQuestion());setMathDone(Array(6).fill(false));setTurn(0);setRound(v=>v+1);setMessage('New round. Player 1 goes first.')}
  function drawEdge(i:number){
   if(edges[i])return
-  const e=[...edges];e[i]=true;const b=[...boxes],be=[[0,2,6,7],[1,3,7,8],[2,4,9,10],[3,5,10,11]]
+  const e=[...edges];e[i]=true;const b=[...boxes],be=[[0,2,6,8],[1,3,8,10],[2,4,7,9],[3,5,9,11]]
   let count=0;be.forEach((list,k)=>{if(!b[k]&&list.every(x=>e[x])){b[k]=turn+1;count++}})
   setEdges(e);setBoxes(b)
   if(count){award(turn,count);setMessage('Player '+(turn+1)+' completed '+count+' box(es) and goes again.')}
