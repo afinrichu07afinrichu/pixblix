@@ -105,7 +105,7 @@ export default function PixblixGames(){
   if(ticFinished||tic[i]||tic.every(Boolean))return
   const n=[...tic];n[i]=turn===0?'X':'O';setTic(n)
   const wins=[[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]]
-  if(wins.some(line=>line.every(k=>n[k]===n[line[0]]))){setTicFinished(true);award(turn);setMessage('Player '+(turn+1)+' wins! Restart for another round.')}
+  if(n[i]&&wins.some(line=>line.every(k=>n[k]===n[i]))){setTicFinished(true);award(turn);setMessage('Player '+(turn+1)+' wins! Restart for another round.')}
   else if(n.every(Boolean)){setTicFinished(true);setMessage('Draw! Restart for another round.')}
   else{setTurn(v=>1-v);setMessage('Player '+(turn===0?2:1)+' turn.')}
  }
