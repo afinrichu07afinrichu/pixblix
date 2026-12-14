@@ -1,10 +1,12 @@
-const CACHE_NAME = 'pixblix-shell-v7'
+const CACHE_NAME = 'pixblix-shell-v8'
 const APP_SHELL = ['/', '/games', '/downloads', '/manifest.json', '/icon.svg', '/icon-192.png', '/icon-512.png']
 
 self.addEventListener('install', (event) => {
   event.waitUntil((async () => {
     const cache = await caches.open(CACHE_NAME)
-    await cache.addAll(APP_SHELL)
+    // The games route is essential; optional shell assets must not abort SW installation.
+    await cache.addAll(['/', '/games'])
+    await Promise.allSettled(APP_SHELL.filter((path) => path !== '/' && path !== '/games').map((path) => cache.add(path)))
     await self.skipWaiting()
   })())
 })
