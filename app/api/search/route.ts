@@ -17,7 +17,7 @@ const xml = async (url: string): Promise<string> => {
   } catch { return '' }
 }
 const safeLink = (url: unknown, fallback = '') => typeof url === 'string' && /^https?:\/\//i.test(url) ? url : fallback
-const plainText = (html: string) => html.replace(/<!\[CDATA\[|\]\]>/g, '').replace(/<[^>]*>/g, '').replace(/&quot;/g, '"').replace(/&#039;|&apos;/g, "'").replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n))).trim()
+const plainText = (html: string) => html.replace(/<!\[CDATA\[|\]\]>/g, '').replace(/<[^>]*>/g, '').replace(/&quot;/g, '"').replace(/&#039;|&apos;/g, "'").replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&#(\d+);/g, (_, n) => (() => { const code = Number(n); return code >= 0 && code <= 0x10ffff && !(code >= 0xd800 && code <= 0xdfff) ? String.fromCodePoint(code) : '' })()).trim()
 const host = (url: string) => { try { return new URL(url).hostname.replace(/^www\./, '') } catch { return '' } }
 const rssItems = (body: string, source: string): SearchResult[] => {
   const items = body.match(/<item\b[\s\S]*?<\/item>/gi) || []
@@ -292,7 +292,7 @@ export async function GET(request: NextRequest) {
     const title = summary?.title || ''
     const excerpt = summary?.extract || duck?.AbstractText || ''
     const summaryResults = title && summary?.content_urls?.desktop?.page ? [{ title, link: safeLink(summary.content_urls.desktop.page), displayLink: 'en.wikipedia.org', snippet: excerpt.slice(0, 360), source: 'Wikipedia', image: safeLink(summary.originalimage?.source), thumbnail: safeLink(summary.thumbnail?.source) }] : []
-    const related = duck?.RelatedTopics?.flatMap((item) => item.Text && item.FirstURL ? [{ title: item.Text.split(' - ')[0].slice(0, 100), link: safeLink(item.FirstURL), displayLink: host(item.FirstURL), snippet: item.Text.slice(0, 300), source: 'DuckDuckGo' }] : []) || []
+    const related = Array.isArray(duck?.RelatedTopics) ? duck.RelatedTopics.flatMap((item) => item.Text && item.FirstURL ? [{ title: item.Text.split(' - ')[0].slice(0, 100), link: safeLink(item.FirstURL), displayLink: host(item.FirstURL), snippet: item.Text.slice(0, 300), source: 'DuckDuckGo' }] : []) : []
     results = rankResults(unique([...summaryResults, ...wikiResults, ...crossrefResults, ...openAlexResults, ...arxivResults, ...pubmedResults, ...bookResults, ...githubResults, ...stackResults, ...related]), query).slice(0, 40)
     answer = excerpt ? excerpt.slice(0, 900) : results.length ? `Found public references across ${new Set(results.map((item) => item.source).filter(Boolean)).size} source collections for “${query}”. Open a result to read the original source.` : `No matching public reference was found for “${query}”. Try a shorter or more specific search.`
     answerSource = safeLink(summary?.content_urls?.desktop?.page || duck?.AbstractURL)
