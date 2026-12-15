@@ -47,10 +47,27 @@ export default function PixblixRacing(){
       const sky=ctx.createLinearGradient(0,0,0,horizon);sky.addColorStop(0,'#07152f');sky.addColorStop(1,'#235b83')
       ctx.fillStyle=sky;ctx.fillRect(0,0,w,horizon)
       ctx.fillStyle='#ffcb83';ctx.beginPath();ctx.arc(w*.78,h*.14,Math.min(w,h)*.055,0,Math.PI*2);ctx.fill()
-      ctx.fillStyle='#132b35';ctx.beginPath();ctx.moveTo(0,horizon);ctx.lineTo(w*.18,h*.19);ctx.lineTo(w*.36,horizon);ctx.lineTo(w*.55,h*.22);ctx.lineTo(w*.78,horizon);ctx.lineTo(w,h*.25);ctx.lineTo(w,horizon);ctx.fill()
-      ctx.fillStyle='#246b42';ctx.fillRect(0,horizon,w,h-horizon)
+      // Layered mountain silhouettes and a detailed roadside environment.
+      ctx.fillStyle='#132b35';ctx.beginPath();ctx.moveTo(0,horizon);ctx.lineTo(w*.10,h*.20);ctx.lineTo(w*.22,h*.31);ctx.lineTo(w*.36,h*.16);ctx.lineTo(w*.49,h*.32);ctx.lineTo(w*.63,h*.19);ctx.lineTo(w*.78,h*.30);ctx.lineTo(w*.90,h*.17);ctx.lineTo(w,h*.27);ctx.lineTo(w,horizon);ctx.fill()
+      ctx.fillStyle='#1c4850';ctx.beginPath();ctx.moveTo(0,horizon);ctx.lineTo(w*.14,h*.34);ctx.lineTo(w*.29,h*.25);ctx.lineTo(w*.44,h*.36);ctx.lineTo(w*.62,h*.26);ctx.lineTo(w*.78,h*.35);ctx.lineTo(w*.92,h*.25);ctx.lineTo(w,h*.34);ctx.lineTo(w,horizon);ctx.fill()
+      const ground=ctx.createLinearGradient(0,horizon,0,h);ground.addColorStop(0,'#397d4b');ground.addColorStop(1,'#102e2c');ctx.fillStyle=ground;ctx.fillRect(0,horizon,w,h-horizon)
+      // Distant city blocks add depth without external image assets.
+      for(let i=0;i<13;i++){
+        const side=i%2===0?-1:1, x=side<0?w*(.015+(i/2)*.018):w*(.985-(i/2)*.018)
+        const bh=h*(.035+(i%4)*.018), bw=Math.max(5,w*.018)
+        ctx.fillStyle=i%3===0?'#31515a':'#263f4b';ctx.fillRect(x-bw/2,horizon-bh*.62,bw,bh*.62)
+        ctx.fillStyle='rgba(255,218,139,.55)'
+        for(let wy=0;wy<3;wy++)ctx.fillRect(x-bw*.28,horizon-bh*.52+wy*bh*.13,Math.max(1,bw*.16),Math.max(1,bh*.045))
+      }
       const roadTop=w*.16,roadBottom=w*.94
       ctx.fillStyle='#343b4c';ctx.beginPath();ctx.moveTo(cx-roadTop/2,horizon);ctx.lineTo(cx+roadTop/2,horizon);ctx.lineTo(cx+roadBottom/2,bottom);ctx.lineTo(cx-roadBottom/2,bottom);ctx.closePath();ctx.fill()
+      const asphalt=ctx.createLinearGradient(cx-roadBottom/2,0,cx+roadBottom/2,0);asphalt.addColorStop(0,'#202b3b');asphalt.addColorStop(.5,'#465064');asphalt.addColorStop(1,'#202b3b')
+      ctx.fillStyle=asphalt;ctx.beginPath();ctx.moveTo(cx-roadTop/2,horizon);ctx.lineTo(cx+roadTop/2,horizon);ctx.lineTo(cx+roadBottom/2,bottom);ctx.lineTo(cx-roadBottom/2,bottom);ctx.closePath();ctx.fill()
+      // Reflective roadside barriers.
+      for(const side of [-1,1]){
+        ctx.strokeStyle='#d5e4e9';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(cx+side*roadTop*.62,horizon);ctx.lineTo(cx+side*roadBottom*.62,bottom);ctx.stroke()
+        ctx.strokeStyle='rgba(255,181,86,.85)';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(cx+side*roadTop*.67,horizon);ctx.lineTo(cx+side*roadBottom*.67,bottom);ctx.stroke()
+      }
       ctx.strokeStyle='#e6e9ed';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(cx-roadTop/2,horizon);ctx.lineTo(cx-roadBottom/2,bottom);ctx.moveTo(cx+roadTop/2,horizon);ctx.lineTo(cx+roadBottom/2,bottom);ctx.stroke()
       const roadWidthAt=(z:number)=>roadTop+(roadBottom-roadTop)*z
       const yAt=(z:number)=>horizon+(bottom-horizon)*z
@@ -86,6 +103,10 @@ export default function PixblixRacing(){
       ctx.fillStyle=body;ctx.beginPath();ctx.moveTo(-carW*.48,carH*.5);ctx.lineTo(-carW*.36,-carH*.28);ctx.quadraticCurveTo(0,-carH*.72,carW*.36,-carH*.28);ctx.lineTo(carW*.48,carH*.5);ctx.closePath();ctx.fill()
       ctx.shadowBlur=0;ctx.fillStyle='#0b1c34';ctx.beginPath();ctx.moveTo(-carW*.27,-carH*.24);ctx.lineTo(-carW*.18,-carH*.48);ctx.lineTo(carW*.18,-carH*.48);ctx.lineTo(carW*.27,-carH*.24);ctx.fill()
       ctx.fillStyle='#fff4c2';ctx.fillRect(-carW*.38,carH*.3,carW*.18,carH*.07);ctx.fillRect(carW*.2,carH*.3,carW*.18,carH*.07)
+      // Wheels, rear diffuser and glossy body highlights.
+      ctx.fillStyle='#080e18';ctx.fillRect(-carW*.52,-carH*.02,carW*.13,carH*.34);ctx.fillRect(carW*.39,-carH*.02,carW*.13,carH*.34)
+      ctx.fillStyle='#9ff5ff';ctx.globalAlpha=.72;ctx.fillRect(-carW*.28,-carH*.12,carW*.56,carH*.035);ctx.globalAlpha=1
+      ctx.fillStyle='#ff405e';ctx.fillRect(-carW*.34,carH*.39,carW*.2,carH*.07);ctx.fillRect(carW*.14,carH*.39,carW*.2,carH*.07)
       ctx.restore()
       ctx.fillStyle='rgba(3,10,25,.72)';ctx.fillRect(12,12,150,52)
       ctx.fillStyle='#9ceeff';ctx.font='bold 12px system-ui';ctx.fillText('DISTANCE',24,31)
