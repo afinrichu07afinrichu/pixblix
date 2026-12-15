@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pixblix-shell-v11'
+const CACHE_NAME = 'pixblix-shell-v12'
 const CORE_ROUTES = ['/', '/games', '/search']
 const APP_SHELL = [...CORE_ROUTES, '/downloads', '/manifest.json', '/icon.svg', '/icon-192.png', '/icon-512.png']
 
@@ -15,22 +15,37 @@ self.addEventListener('install', (event) => {
       pageHtml.push(await response.text())
     }
 
-    // Cache the JS/CSS chunks referenced by the cached HTML so the app can hydrate offline.
+    // Next.js also lists client chunks inside streamed RSC payloads, not only
+    // ordinary script/link tags. Capture every same-origin static asset URL.
     const assets = new Set()
     for (const html of pageHtml) {
-      const matches = html.matchAll(/(?:src|href)=["']([^"']+)["']/g)
-      for (const match of matches) {
+      const candidates = [
+        ...[...html.matchAll(/(?:src|href)=["']([^"']+)["']/g)].map((match) => match[1]),
+        ...[...html.matchAll(/\/_next\/static\/[^"'\\s<>]+/g)].map((match) => match[0]),
+      ]
+      for (const candidate of candidates) {
         try {
-          const asset = new URL(match[1], self.location.origin)
-          if (asset.origin === self.location.origin && asset.pathname.startsWith('/_next/static/')) assets.add(asset.href)
+          const asset = new URL(candidate.replaceAll('\\u0026', '&'), self.location.origin)
+          if (asset.origin === self.location.origin && asset.pathname.startsWith('/_next/static/')) {
+            assets.add(asset.href)
+          }
         } catch { /* Ignore malformed asset references. */ }
       }
     }
 
-    await Promise.allSettled([
-      ...[...assets].map((asset) => cache.add(asset)),
-      ...APP_SHELL.filter((path) => !CORE_ROUTES.includes(path)).map((path) => cache.add(path)),
+    const assetResults = await Promise.allSettled([
+      ...[...assets].map(async (asset) => {
+        const response = await fetch(asset, { cache: 'reload' })
+        if (!response.ok) throw new Error(`Could not cache ${asset}: ${response.status}`)
+        await cache.put(asset, response)
+      }),
+      ...APP_SHELL.filter((path) => !CORE_ROUTES.includes(path)).map(async (path) => {
+        const response = await fetch(path, { cache: 'reload' })
+        if (response.ok) await cache.put(path, response)
+      }),
     ])
+    const failedAssets = assetResults.filter((result) => result.status === 'rejected').length
+    if (failedAssets) console.warn(`Pixblix offline cache: ${failedAssets} asset(s) could not be cached.`)
     await self.skipWaiting()
   })())
 })
@@ -51,8 +66,6 @@ self.addEventListener('fetch', (event) => {
 
   if (request.method !== 'GET' || url.origin !== self.location.origin) return
 
-  // Search API: refresh from the network when available, then serve the exact
-  // previously cached query/category offline.
   if (url.pathname === '/api/search') {
     event.respondWith((async () => {
       const cache = await caches.open(CACHE_NAME)
