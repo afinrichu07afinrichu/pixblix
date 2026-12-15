@@ -12,6 +12,7 @@ import { LANGUAGE_OPTIONS, messages, type LanguageCode } from '@/lib/localizatio
 import { AccountAccess } from '@/components/account-access'
 import { InAppBrowser, normalizeWebUrl, openExternalWebUrl } from '@/components/in-app-browser'
 import { NeuralIdModal, type NeuralProfile } from '@/components/neural-id'
+import PixblixGames from '@/components/pixblix-games'
 
 const trending = ['AI Processors', 'Space Exploration', 'Quantum Computing', 'Global Tech News']
 const externalAccountDomains = ['google.com', 'youtube.com', 'chatgpt.com', 'openai.com', 'github.com', 'play.google.com', 'apps.apple.com', 'f-droid.org']
@@ -38,6 +39,7 @@ export default function PixblixApp() {
   const [focusMode, setFocusMode] = useState(false)
   const [demoVisible, setDemoVisible] = useState(true)
   const [installPrompt, setInstallPrompt] = useState<Event & { prompt?: () => Promise<void> } | null>(null)
+  const [isOnline, setIsOnline] = useState(true)
   const [profile, setProfile] = useState<NeuralProfile | null>(null)
   const [profileModalOpen, setProfileModalOpen] = useState(false)
   const [browserUrl, setBrowserUrl] = useState<string | null>(null)
@@ -70,6 +72,14 @@ export default function PixblixApp() {
       setProfile(null)
     }
     if (new URL(window.location.href).searchParams.get('profile') === '1') setProfileModalOpen(true)
+  }, [])
+
+  useEffect(() => {
+    const updateNetwork = () => setIsOnline(navigator.onLine)
+    updateNetwork()
+    window.addEventListener('online', updateNetwork)
+    window.addEventListener('offline', updateNetwork)
+    return () => { window.removeEventListener('online', updateNetwork); window.removeEventListener('offline', updateNetwork) }
   }, [])
 
   useEffect(() => {
@@ -190,6 +200,8 @@ export default function PixblixApp() {
       {error && <div className="empty-note" role="alert">Search could not be completed right now. Please try again.</div>}
       {data && !isLoading && <SearchResults data={data} tab={activeTab} query={queryParam} start={resultStart} onOpen={openInApp} />}
     </section>}
+
+    {!isOnline && <section className="offline-games-panel" aria-live="polite"><div className="offline-games-notice"><strong>You're offline — play Pixblix games</strong><p>These built-in games work without an internet connection.</p></div><PixblixGames /></section>}
 
     <footer className="page-footer"><div className="footer-links"><span>© 2026 Pixblix</span><button className="text-button" onClick={() => window.alert(copy.heroCopy)}>{copy.about}</button><button className="text-button" onClick={() => window.alert(copy.historyHelp)}>{copy.privacyLink}</button><button className="text-button" onClick={() => setSettingsOpen(true)}>{copy.settings}</button><button className="text-button" onClick={install}><ArrowDownToLine size={13} style={{display:'inline',verticalAlign:'middle',marginRight:5}}/>{copy.install}</button></div>{demoVisible && data?.demo && <div className="demo-pill"><span className="status-dot" style={{background:'var(--gold)',boxShadow:'none'}}/> Demo search results <button aria-label="Dismiss demo notice" onClick={() => setDemoVisible(false)}><X size={12}/></button></div>}</footer>
 
