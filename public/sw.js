@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pixblix-shell-v9'
+const CACHE_NAME = 'pixblix-shell-v10'
 const CORE_ROUTES = ['/', '/games', '/search']
 const APP_SHELL = [...CORE_ROUTES, '/downloads', '/manifest.json', '/icon.svg', '/icon-192.png', '/icon-512.png']
 
