@@ -160,7 +160,7 @@ export default function PixblixGames(){
   if(b.every(Boolean)){const a=b.filter(v=>v===1).length,c=b.filter(v=>v===2).length;setMessage(a===c?'Draw!':'Player '+(a>c?1:2)+' wins '+Math.max(a,c)+'–'+Math.min(a,c)+'!')}
  }
 
- return <main className="app-shell games-page">
+ return <div className="app-shell games-page">
   <header className="site-header"><a className="nav-link" href="/">← Pixblix Home</a><strong>PIXBLIX GAMES</strong><a className="nav-link" href="/downloads">Downloads</a></header>
   <section className="games-wrap">
    <p className="games-kicker">PLAY ANYTIME · OFFLINE READY</p><h1>Ultimate Games</h1>
@@ -185,5 +185,5 @@ export default function PixblixGames(){
    </section>}
    <p className="games-footnote">Games run inside Pixblix with no external game downloads. Offline access is available after this page and its assets have been cached while online. The three 6-player games use pass-and-play on one device, not online matchmaking.</p>
   </section>
- </main>
+ </div>
 }
