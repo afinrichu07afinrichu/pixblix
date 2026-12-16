@@ -41,6 +41,7 @@ export default function Pixblix3DEngine(){
   const [playing,setPlaying]=useState(false)
   const [distance,setDistance]=useState(0)
   const [best,setBest]=useState(0)
+  const [webglAvailable,setWebglAvailable]=useState(true)
   const [status,setStatus]=useState('A WebGL 3D driving demo. Start to play offline.')
   const start=useCallback(()=>{
     game.current={lane:0,obstacles:[{lane:-1,z:-24,color:[1,.32,.2]},{lane:1,z:-42,color:[.72,.35,1]}],distance:0,alive:true,last:0,spawn:0}
@@ -53,7 +54,8 @@ export default function Pixblix3DEngine(){
   useEffect(()=>{
     const canvas=canvasRef.current
     const gl=canvas?.getContext('webgl',{antialias:true,alpha:false})
-    if(!canvas||!gl)return
+    if(!canvas||!gl){setWebglAvailable(false);setStatus('WebGL is unavailable on this browser or device. Try a browser with WebGL enabled.');return}
+    setWebglAvailable(true)
     const compile=(type:number,source:string)=>{
       const shader=gl.createShader(type)!
       gl.shaderSource(shader,source);gl.compileShader(shader)
@@ -94,7 +96,7 @@ export default function Pixblix3DEngine(){
         d.obstacles=d.obstacles.filter(o=>o.z<4)
         for(const o of d.obstacles){
           draw(vp,o.lane*2.4,.72,o.z,1.25,1.45,1.25,[o.color[0],o.color[1],o.color[2],1])
-          if(Math.abs(o.z-1.5)<1.05&&o.lane===d.lane){d.alive=false;setPlaying(false);setStatus('Run finished. Start again to beat your distance.');setBest(v=>Math.max(v,Math.floor(d.distance)));break}
+          if(Math.abs(o.z-1.5)<1.05&&o.lane===d.lane){d.alive=false;setPlaying(false);setStatus('Run finished. Start again to beat your distance.');setBest(v=>{const next=Math.max(v,Math.floor(d.distance));try{window.localStorage.setItem('pixblix-neon-high-score',String(next))}catch{}return next});break}
         }
         draw(vp,d.lane*2.4,.58,1.5,1.35,.72,2.1,[.05,.78,.96,1])
         draw(vp,d.lane*2.4,.99,1.35,.86,.16,1.05,[.62,.96,1,1])
@@ -109,6 +111,7 @@ export default function Pixblix3DEngine(){
     window.addEventListener('resize',resize)
     return()=>{cancelAnimationFrame(raf);window.removeEventListener('resize',resize);gl.deleteBuffer(buffer);gl.deleteProgram(program)}
   },[])
+  useEffect(()=>{try{const saved=Number(window.localStorage.getItem('pixblix-neon-high-score')||0);if(Number.isFinite(saved))setBest(saved)}catch{}},[])
   useEffect(()=>{const id=window.setInterval(()=>setDistance(Math.floor(game.current.distance)),150);return()=>window.clearInterval(id)},[])
   useEffect(()=>{
     const key=(e:KeyboardEvent)=>{if(e.key==='ArrowLeft'||e.key.toLowerCase()==='a'){e.preventDefault();steer(-1)}if(e.key==='ArrowRight'||e.key.toLowerCase()==='d'){e.preventDefault();steer(1)}if(e.key===' '&&!game.current.alive){e.preventDefault();start()}}
@@ -122,6 +125,7 @@ export default function Pixblix3DEngine(){
       <h1 style={{fontSize:'clamp(28px,6vw,48px)',lineHeight:1.08,margin:'8px 0'}}>Neon Highway 3D</h1>
       <p style={{color:'var(--muted-foreground)',maxWidth:650}}>A real-time WebGL 3D scene with perspective camera, depth testing, 3D geometry and offline single-player controls. Avoid the neon barriers.</p>
       <div style={{display:'flex',gap:12,flexWrap:'wrap',margin:'18px 0',color:'var(--muted-foreground)',fontSize:13}}><span>BEST: {best} m</span><span>·</span><span>DISTANCE: {distance} m</span><span>·</span><span>MODE: OFFLINE SOLO</span></div>
+      {!webglAvailable&&<p role="alert" style={{padding:14,border:'1px solid #f4b65d',borderRadius:12,color:'#f4b65d'}}>3D graphics are not supported in this browser session.</p>}
       <canvas ref={canvasRef} aria-label="Playable WebGL 3D neon highway game" style={{display:'block',width:'100%',height:'min(62vh,560px)',minHeight:330,border:'1px solid rgba(0,240,255,.3)',borderRadius:18,background:'#071126',touchAction:'none'}}/>
       <p aria-live="polite" style={{color:'var(--muted-foreground)',fontSize:13}}>{status}</p>
       <div style={{display:'flex',justifyContent:'center',alignItems:'center',gap:12,flexWrap:'wrap'}}>
