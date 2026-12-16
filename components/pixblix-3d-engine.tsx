@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 type Obstacle = { lane: number; z: number; color: [number, number, number] }
 const vertexShader = `attribute vec3 aPosition; uniform mat4 uMvp; void main(){ gl_Position=uMvp*vec4(aPosition,1.0); }`
 const fragmentShader = `precision mediump float; uniform vec4 uColor; void main(){ gl_FragColor=uColor; }`
+const obstacleColors: [number, number, number][] = [[1,.32,.2],[1,.65,.16],[.72,.35,1]]
 const cube = new Float32Array([
   -.5,-.5,-.5, .5,-.5,-.5, .5,.5,-.5, -.5,-.5,-.5, .5,.5,-.5, -.5,.5,-.5,
   -.5,-.5,.5, .5,.5,.5, .5,-.5,.5, -.5,-.5,.5, -.5,.5,.5, .5,.5,.5,
@@ -88,7 +89,7 @@ export default function Pixblix3DEngine(){
       for(const x of [-4.3,4.3])draw(vp,x,.35,-13,.18,.7,38,[.04,.55,.64,1])
       if(d.alive){
         d.distance+=dt*34;d.spawn+=dt
-        if(d.spawn>1.25){d.spawn=0;d.obstacles.push({lane:Math.floor(Math.random()*3)-1,z:-48,color:[[1,.32,.2],[1,.65,.16],[.72,.35,1]][Math.floor(Math.random()*3)]})}
+        if(d.spawn>1.25){d.spawn=0;d.obstacles.push({lane:Math.floor(Math.random()*3)-1,z:-48,color:obstacleColors[Math.floor(Math.random()*obstacleColors.length)]})}
         d.obstacles.forEach(o=>o.z+=dt*(12+Math.min(d.distance*.018,10)))
         d.obstacles=d.obstacles.filter(o=>o.z<4)
         for(const o of d.obstacles){
